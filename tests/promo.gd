@@ -15,10 +15,10 @@ func wait(s: float) -> void:
 	await get_tree().create_timer(s).timeout
 
 ## Кадры для GIF: 15 в секунду. Запускать с --fixed-fps 30, тогда медленная запись не меняет скорость игры.
-func film(sec: float) -> void:
+func film(sec: float, keep := true) -> void:
 	for i in int(sec * 30.0):
 		await get_tree().process_frame
-		if i % 2 or Save.lang != "en":
+		if i % 2 or Save.lang != "en" or not keep:
 			continue
 		await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
@@ -64,12 +64,20 @@ func _ready() -> void:
 	m.show_chapters()
 	await wait(0.3)
 	await snap("8_chapters")
-	await horde(1, 0.8, "7_horde", 3.0)
+	Save.gold = 940
+	Save.heroes = ["mergen", "aisulu", "batyr"] as Array[String]
+	Save.hero = "batyr"
+	m.show_heroes()
+	await wait(0.3)
+	await snap("10_heroes")
+	Save.hero = "barys"
+	await horde(1, 0.8, "7_horde", 0.0)
+	Save.hero = "mergen"
 	# Крюк через огонь и волна ветра.
 	var w := scene([["raider", 760, 330], ["imp", 800, 420], ["archer", 940, 250], ["wolf", 700, 240], ["brute", 960, 400]], Vector2(330, 340))
 	w.take_reward("tornado")
 	w.score = 640
-	await film(0.3)
+	await film(0.3, false)
 	w.hero.cast(1, O + Vector2(540, 340))
 	await film(0.4)
 	w.hero.cast(0, w.enemies[0].position)
@@ -80,22 +88,31 @@ func _ready() -> void:
 	w.hero.cast(3, O + Vector2(700, 350))
 	await film(0.8)
 	await snap("3_storm")
-	await film(0.8)
-	m.offers = ["frost", "leech", "phoenix"] as Array[String]
-	for id: String in ["power", "armor"]:
+	await film(0.3)
+	m.offers = ["frost", "hook_many", "phoenix"] as Array[String]
+	for id: String in ["power", "armor", "hook_dmg", "hook_dmg", "hook_hot", "wall_hurt"]:
 		w.take_reward(id)
 	w.level = 7
 	m.show_draft()
 	await wait(0.3)
 	await snap("4_rewards")
+	w.bag.assign(["mirror", "bell", "crown"])
+	m.offers = ["hourglass", "fang", "flint"] as Array[String]
+	m.show_find()
+	await wait(0.3)
+	await snap("11_chest")
+	Save.hero = "aisulu"
 	await horde(2, 0.85, "6_foes", 0.0)
+	await mighty("otshy", 0, ["tornado", "wall", "rain", "hook"], "12_super")
+	await mighty("baksy", 1, ["chain", "frost", "drum", "push"], "13_storm")
 	# Боссы: у каждого показан его главный приём.
 	for n in 3:
+		Save.hero = ["aisulu", "batyr", "baksy"][n]
 		m.start_run(n)
 		m.hud.lesson = 4
 		w = m.world
 		w.practice_kit(n)
-		w.take_reward("frost")
+		w.take_reward("frost" if n < 2 else "tornado")
 		w.score = 1840 + 900 * n
 		w.enter_boss(Data.CHAPTERS[n].boss)
 		var b := w.boss
@@ -111,11 +128,44 @@ func _ready() -> void:
 		b._begin(["rush", "rocks", "fan"][n])
 		if n != 1:
 			w.hero.cast(1, c + Vector2(-30, 0))
-		await film([0.6, 1.2, 1.1][n])
+		# В GIF попадает только хан: иначе она не влезает в 3 МБ или идёт рывками.
+		await film([0.6, 1.2, 1.1][n], n == 2)
 		await snap(["9_wolf", "9_warden", "5_khan"][n])
 		b.rest = 99.0
-		await film(0.4)
+		await film(0.2, n == 2)
 	get_tree().quit()
+
+## Все четыре способности уже супер, вокруг плотная толпа.
+func mighty(who: String, n: int, ids: Array, id: String) -> void:
+	Save.hero = who
+	m.start_run(n)
+	m.hud.lesson = 4
+	var w: World = m.world
+	w.chapter = -1
+	w.hero.slots.assign(ids)
+	for t: String in Data.TALENTS.keys() + Data.TALENTS.keys():
+		if Data.TALENTS[t][0] in ids and not w.is_super(Data.TALENTS[t][0]):
+			w.take_reward(t)
+	w.bag.assign(["storm", "eye", "crown"])
+	w.level = 31
+	w.kills = 1204
+	w.score = 18460
+	w.met = {"bones": true, "wolf": true, "imp": true, "guard": true, "shaman": true}
+	await wait(2.5)
+	for i in 44:
+		var e := w.spawn(["raider", "bones", "shade", "wolf", "brute"][i % 5], w.hero.position + Vector2.from_angle(i * 2.4) * (110.0 + i * 7.0))
+		e.max_hp = 420.0
+		e.hp = 420.0
+	for i in 4:
+		var e := w.nearest_enemy(w.hero.position + Vector2(150, 0).rotated(i * 1.3), 300.0)
+		if e:
+			w.hero.cast(i, e.position)
+		w.xp = 40.0
+		w.drafts = 0
+		w.finds = 0
+		await film(0.35)
+		if i == 2:
+			await snap(id)
 
 ## Живая орда главы: герой бежит по кругу и колдует, как игрок.
 func horde(n: int, at: float, id: String, sec: float) -> void:

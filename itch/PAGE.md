@@ -23,7 +23,7 @@
 | Tags | `roguelite`, `survivor-like`, `pixel-art`, `top-down`, `boss-battle`, `singleplayer`, `fantasy`, `2d` (бери варианты, которые подсказывает сайт) |
 | AI disclosure | Yes. Отметить графику, музыку и звук, текст и код |
 | Cover image | `itch/cover_en.png` |
-| Screenshots | `itch/gameplay.gif` первым, затем `en_7_horde.png`, `en_9_wolf.png`, `en_9_warden.png`, `en_5_khan.png`, `en_6_foes.png`, `en_3_storm.png`, `en_4_rewards.png`, `en_8_chapters.png` |
+| Screenshots | `itch/gameplay.gif` первым, затем `en_12_super.png`, `en_10_heroes.png`, `en_13_storm.png`, `en_9_warden.png`, `en_11_chest.png`, `en_5_khan.png`, `en_9_wolf.png`, `en_4_rewards.png`, `en_6_foes.png`, `en_8_chapters.png` |
 | Community | Comments: здесь игроки оставят отзывы |
 | Visibility | сначала Draft |
 
