@@ -43,6 +43,8 @@ func _ready() -> void:
 	Save.persist = false
 	Save.gold = 0
 	Save.camp = {}
+	Save.hero = "mergen"
+	Save.layouts = {}
 	Save.cleared = 0
 	Save.fullscreen = false
 	Save.lang = args[1]
@@ -136,6 +138,7 @@ func horde(n: int, at: float, id: String, sec: float) -> void:
 			await wait(0.25)
 		w.xp = 40.0
 		w.drafts = 0
+		w.finds = 0
 		w.hero.hp = w.hero.max_hp * 0.8
 		w.hero.order_move(w.hero.position + Vector2.from_angle(step * 0.45) * 130.0)
 		var e := w.nearest_enemy(w.hero.position, 420.0)

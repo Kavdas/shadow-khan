@@ -49,9 +49,11 @@
 > Shadow Khan is a horde survival roguelite where you actively cast your abilities and combine them. Hold out through the night, gather gold, level up and break the shroud of the boss waiting at the end.
 >
 > - 3 chapters, each with its own land, horde and boss: a giant wolf, a stone warden and the Shadow Khan
-> - 12 abilities that change each other: fire storms, burning arrow rain, ice explosions
+> - 6 heroes with their own abilities and perks, unlocked with the gold you bring back
+> - 12 abilities that change each other: fire storms, burning arrow rain, ice explosions. Upgrade one to level 5 and it becomes a super ability
+> - 12 items from chests: find both halves of a pair and they merge into a legendary one
 > - 22 rewards of three rarities and 7 permanent upgrades in your yurt
-> - Endless night after a victory
+> - Endless night mode with a best time to beat
 > - Mouse, WASD or arrow keys. On arrows the abilities aim themselves, so you can play with no mouse at all
 > - English and Russian
 >
@@ -76,9 +78,11 @@
 > «Хан Теней» это выживание в орде, где способности применяешь ты сам и складываешь их в комбо. Продержись ночь, собирай золото, расти в уровне и сорви покров с босса.
 >
 > - 3 главы со своей землёй, ордой и боссом: огромный волк, каменный страж и сам Хан Теней
-> - 12 способностей, которые меняют друг друга
+> - 6 персонажей со своими способностями и свойствами, открываются за золото
+> - 12 способностей, которые меняют друг друга. На 5 уровне способность становится супер-версией
+> - 12 предметов из сундуков: две половины пары соединяются в легендарный предмет
 > - 22 награды трёх редкостей и 7 постоянных улучшений в юрте
-> - Бесконечная ночь после победы
+> - Режим «Бесконечная ночь» с рекордом по времени
 > - Мышь, WASD или стрелки: на стрелках способности целятся сами, мышь не нужна
 >
 > **Напиши в комментариях:** до какой главы дошёл, какая способность любимая, а какую ни разу не взял, и захотелось ли сыграть ещё раз.

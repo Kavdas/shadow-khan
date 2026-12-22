@@ -3,6 +3,74 @@ class_name IconShapes
 
 static func draw(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) -> void:
 	match id:
+		"mirror":
+			ci.draw_arc(c + Vector2(0, -0.3) * s, 0.6 * s, 0, TAU, 28, col, 5.0)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-0.25, -0.1) * s, c + Vector2(0.2, -0.55) * s]), col, 4.0)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(0, 0.35) * s, c + Vector2(0, 1) * s]), col, 7.0)
+		"hourglass":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.65, -0.85) * s, c + Vector2(0.65, -0.85) * s, c + Vector2(0, 0) * s]), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.65, 0.85) * s, c + Vector2(0, 0) * s, c + Vector2(0.65, 0.85) * s]), col)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-0.85, -0.95) * s, c + Vector2(0.85, -0.95) * s]), col, 5.0)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-0.85, 0.95) * s, c + Vector2(0.85, 0.95) * s]), col, 5.0)
+		"flint":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.9, 0.8) * s, c + Vector2(-0.6, 0.1) * s, c + Vector2(0.1, -0.1) * s, c + Vector2(0.5, 0.4) * s, c + Vector2(0.2, 0.9) * s]), col)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(0.3, -0.2) * s, c + Vector2(0.6, -0.9) * s]), col, 4.0)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(0.6, 0) * s, c + Vector2(1, -0.4) * s]), col, 4.0)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(0, -0.35) * s, c + Vector2(-0.1, -0.95) * s]), col, 4.0)
+		"shard":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -1) * s, c + Vector2(0.45, -0.3) * s, c + Vector2(0.15, 1) * s, c + Vector2(-0.35, 0.2) * s]), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.85, -0.1) * s, c + Vector2(-0.55, 0.1) * s, c + Vector2(-0.6, 0.9) * s, c + Vector2(-0.95, 0.5) * s]), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0.7, 0.1) * s, c + Vector2(0.95, 0.4) * s, c + Vector2(0.65, 0.9) * s, c + Vector2(0.5, 0.5) * s]), col)
+		"string":
+			ci.draw_arc(c + Vector2(-0.5, 0) * s, 1 * s, -1.1, 1.1, 28, col, 5.0)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-0.05, -0.9) * s, c + Vector2(-0.55, 0) * s, c + Vector2(-0.05, 0.9) * s]), col, 3.0)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-0.95, 0) * s, c + Vector2(0.9, 0) * s]), col, 3.0)
+		"bone":
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-0.5, 0.5) * s, c + Vector2(0.5, -0.5) * s]), col, 7.0)
+			ci.draw_circle(c + Vector2(-0.8, 0.45) * s, 0.27 * s, col)
+			ci.draw_circle(c + Vector2(-0.45, 0.8) * s, 0.27 * s, col)
+			ci.draw_circle(c + Vector2(0.8, -0.45) * s, 0.27 * s, col)
+			ci.draw_circle(c + Vector2(0.45, -0.8) * s, 0.27 * s, col)
+		"cloak":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.3, -0.9) * s, c + Vector2(0.3, -0.9) * s, c + Vector2(0.9, 0.8) * s, c + Vector2(0.35, 0.6) * s, c + Vector2(0, 0.95) * s, c + Vector2(-0.35, 0.6) * s, c + Vector2(-0.9, 0.8) * s]), col)
+		"bell":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.25, -0.7) * s, c + Vector2(0.25, -0.7) * s, c + Vector2(0.55, -0.2) * s, c + Vector2(0.6, 0.4) * s, c + Vector2(0.9, 0.65) * s, c + Vector2(-0.9, 0.65) * s, c + Vector2(-0.6, 0.4) * s, c + Vector2(-0.55, -0.2) * s]), col)
+			ci.draw_circle(c + Vector2(0, 0.85) * s, 0.2 * s, col)
+			ci.draw_circle(c + Vector2(0, -0.85) * s, 0.17 * s, col)
+		"bowl":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.95, -0.1) * s, c + Vector2(0.95, -0.1) * s, c + Vector2(0.6, 0.55) * s, c + Vector2(0.25, 0.7) * s, c + Vector2(0.4, 0.95) * s, c + Vector2(-0.4, 0.95) * s, c + Vector2(-0.25, 0.7) * s, c + Vector2(-0.6, 0.55) * s]), col)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-0.4, -0.3) * s, c + Vector2(-0.4, -0.8) * s]), col, 4.0)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(0, -0.3) * s, c + Vector2(0, -1) * s]), col, 4.0)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(0.4, -0.3) * s, c + Vector2(0.4, -0.8) * s]), col, 4.0)
+		"fang":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.6, -0.9) * s, c + Vector2(0.4, -0.9) * s, c + Vector2(0.45, -0.1) * s, c + Vector2(0.15, 0.5) * s, c + Vector2(-0.4, 1) * s, c + Vector2(-0.2, 0.2) * s]), col)
+		"staff":
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-0.7, 1) * s, c + Vector2(0.3, -0.35) * s]), col, 6.0)
+			ci.draw_arc(c + Vector2(0.4, -0.5) * s, 0.42 * s, 0, TAU, 28, col, 5.0)
+			ci.draw_circle(c + Vector2(0.4, -0.5) * s, 0.12 * s, col)
+		"stone":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.6, 0.95) * s, c + Vector2(-0.75, -0.3) * s, c + Vector2(-0.3, -0.95) * s, c + Vector2(0.4, -0.9) * s, c + Vector2(0.75, -0.2) * s, c + Vector2(0.6, 0.95) * s]), col)
+			ci.draw_circle(c + Vector2(-0.3, -0.35) * s, 0.12 * s, Color("1c1830"))
+			ci.draw_circle(c + Vector2(0.3, -0.35) * s, 0.12 * s, Color("1c1830"))
+		"eye":
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-1, 0) * s, c + Vector2(-0.5, -0.5) * s, c + Vector2(0, -0.68) * s, c + Vector2(0.5, -0.5) * s, c + Vector2(1, 0) * s, c + Vector2(0.5, 0.5) * s, c + Vector2(0, 0.68) * s, c + Vector2(-0.5, 0.5) * s, c + Vector2(-1, 0) * s]), col, 4.0)
+			ci.draw_circle(c + Vector2(0, 0) * s, 0.32 * s, col)
+		"storm":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -1) * s, c + Vector2(0.5, -0.2) * s, c + Vector2(0.7, 0.3) * s, c + Vector2(0.4, 0.85) * s, c + Vector2(-0.4, 0.85) * s, c + Vector2(-0.7, 0.3) * s, c + Vector2(-0.35, -0.15) * s, c + Vector2(-0.2, 0.15) * s]), col)
+		"tengri":
+			ci.draw_polyline(PackedVector2Array([c + Vector2(0.25, -1) * s, c + Vector2(-0.35, 0) * s, c + Vector2(0.3, 0) * s, c + Vector2(-0.25, 1) * s]), col, 5.0)
+			ci.draw_arc(c + Vector2(0, 0) * s, 0.9 * s, -1.0, 1.0, 28, col, 4.0)
+			ci.draw_arc(c + Vector2(0, 0) * s, 0.9 * s, PI - 1.0, PI + 1.0, 28, col, 4.0)
+		"samruk":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -0.4) * s, c + Vector2(0.3, -0.75) * s, c + Vector2(1, -0.8) * s, c + Vector2(0.75, 0.1) * s, c + Vector2(0.3, 0.35) * s, c + Vector2(0.25, 0.95) * s, c + Vector2(0, 0.6) * s, c + Vector2(-0.25, 0.95) * s, c + Vector2(-0.3, 0.35) * s, c + Vector2(-0.75, 0.1) * s, c + Vector2(-1, -0.8) * s, c + Vector2(-0.3, -0.75) * s]), col)
+			ci.draw_circle(c + Vector2(0, -0.65) * s, 0.22 * s, col)
+		"wolf":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.8, -1) * s, c + Vector2(-0.3, -0.5) * s, c + Vector2(0.3, -0.5) * s, c + Vector2(0.8, -1) * s, c + Vector2(0.85, 0) * s, c + Vector2(0.3, 0.55) * s, c + Vector2(0, 1) * s, c + Vector2(-0.3, 0.55) * s, c + Vector2(-0.85, 0) * s]), col)
+			ci.draw_circle(c + Vector2(-0.35, -0.05) * s, 0.14 * s, Color("1c1830"))
+			ci.draw_circle(c + Vector2(0.35, -0.05) * s, 0.14 * s, Color("1c1830"))
+		"crown":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.9, 0.7) * s, c + Vector2(-0.95, -0.6) * s, c + Vector2(-0.45, 0) * s, c + Vector2(0, -0.9) * s, c + Vector2(0.45, 0) * s, c + Vector2(0.95, -0.6) * s, c + Vector2(0.9, 0.7) * s]), col)
+			ci.draw_circle(c + Vector2(0, 0.3) * s, 0.17 * s, Color("1c1830"))
 		"hook", "long_hook":
 			ci.draw_line(c + Vector2(s, -s), c + Vector2(-s * 0.1, s * 0.1), col, 4.0)
 			ci.draw_arc(c + Vector2(-s * 0.35, s * 0.25), s * 0.5, -0.6, PI + 0.6, 18, col, 5.0)

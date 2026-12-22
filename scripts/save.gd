@@ -2,11 +2,25 @@ extends Node
 ## Настройки и рекорд. Файл user://save.cfg подходит для Steam Cloud.
 
 const PATH := "user://save.cfg"
+const LAYOUT: Array[String] = ["hook", "wall", "push", ""]
 var best := 0
 ## Сколько глав пройдено, золото для юрты и купленные там улучшения (id -> уровень).
 var cleared := 0
 var gold := 0
 var camp := {}
+## Рекорд бесконечной ночи в секундах и привычные места стартовых способностей.
+var best_time := 0
+var layout: Array[String]:
+	get:
+		if not layouts.has(hero):
+			layouts[hero] = home(hero)
+		return layouts[hero]
+	set(v):
+		layouts[hero] = v
+var layouts := {}
+## Купленные персонажи и выбранный сейчас.
+var heroes: Array[String] = ["mergen"]
+var hero := "mergen"
 var lang := "ru"
 var trained := false
 var volume := 0.7
@@ -20,6 +34,12 @@ var binds := Binds.DEFAULTS.duplicate(true)
 ## Тесты выключают запись, чтобы не трогать сохранение игрока.
 var persist := true
 
+## Стартовые места способностей персонажа.
+static func home(id: String) -> Array[String]:
+	var out: Array[String] = []
+	out.assign(Data.HEROES[id].start + [""])
+	return out
+
 func _ready() -> void:
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(1, "Music")
@@ -29,6 +49,24 @@ func _ready() -> void:
 		best = c.get_value("run", "best", 0)
 		cleared = clampi(int(c.get_value("run", "cleared", 0)), 0, Data.CHAPTERS.size())
 		gold = maxi(int(c.get_value("run", "gold", 0)), 0)
+		best_time = maxi(int(c.get_value("run", "best_time", 0)), 0)
+		var bought: Variant = c.get_value("run", "heroes", [])
+		if bought is Array:
+			for id: String in Data.HEROES:
+				if id in bought and id not in heroes:
+					heroes.append(id)
+		var chosen: Variant = c.get_value("run", "hero", hero)
+		if chosen is String and chosen in heroes:
+			hero = chosen
+		# До 0.8 раскладка была одна, для Мергена.
+		var saved: Variant = c.get_value("opt", "layouts", {"mergen": c.get_value("opt", "layout", [])})
+		if saved is Dictionary:
+			for id: String in Data.HEROES:
+				var places: Variant = saved.get(id)
+				var own := home(id)
+				if places is Array and places.size() == 4 and own.all(func(a: String) -> bool: return a in places):
+					own.assign(places)
+					layouts[id] = own
 		var had: Variant = c.get_value("run", "camp", {})
 		if had is Dictionary:
 			for id: String in Data.CAMP:
@@ -71,6 +109,10 @@ func store() -> void:
 	c.set_value("run", "cleared", cleared)
 	c.set_value("run", "gold", gold)
 	c.set_value("run", "camp", camp)
+	c.set_value("run", "best_time", best_time)
+	c.set_value("run", "heroes", heroes)
+	c.set_value("run", "hero", hero)
+	c.set_value("opt", "layouts", layouts)
 	c.set_value("opt", "lang", lang)
 	c.set_value("opt", "volume", volume)
 	c.set_value("opt", "music", music)
@@ -88,6 +130,18 @@ func submit_score(score: int) -> bool:
 	if score <= best:
 		return false
 	best = score
+	store()
+	return true
+
+## Выбрать персонажа, а если он ещё не куплен, сначала купить.
+func take_hero(id: String) -> bool:
+	if id not in heroes:
+		var cost: int = Data.HEROES[id].cost
+		if gold < cost:
+			return false
+		gold -= cost
+		heroes.append(id)
+	hero = id
 	store()
 	return true
 

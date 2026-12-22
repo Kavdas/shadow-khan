@@ -6,7 +6,7 @@ GODOT="${GODOT:-$(command -v godot || echo "$HOME/.local/bin/godot")}"
 "$GODOT" --headless --import >/dev/null 2>&1
 mkdir -p build; rm -f build/test-*.log
 pids=()
-for part in rules abilities input horde night0 night1 night2 boss; do
+for part in rules abilities heroes input horde night0 night1 night2 forever boss; do
 	"$GODOT" --headless res://tests/test.tscn -- "$part" >"build/test-$part.log" 2>&1 &
 	pids+=($!)
 done

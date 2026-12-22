@@ -58,7 +58,7 @@ func _draw() -> void:
 	_text(Vector2(956, 50), tr("KILLS") % world.kills, 22, GOLD, 300, HORIZONTAL_ALIGNMENT_RIGHT)
 	_text(Vector2(956, 78), tr("SCORE") % world.score, 18, CREAM, 300, HORIZONTAL_ALIGNMENT_RIGHT)
 	if world.chapter >= 0:
-		_text(Vector2(24, 78), tr("CH_%d" % world.chapter), 18, Color("d3b0ff"))
+		_text(Vector2(24, 78), tr("FOREVER") if world.forever else tr("CH_%d" % world.chapter), 18, Color("d3b0ff"))
 		if boss == null:
 			var left := maxf(world.boss_at - world.t, 0.0)
 			var soon := left < 15.0 and sin(world.time * 8.0) > 0.0
@@ -73,6 +73,10 @@ func _draw() -> void:
 	var low := h.hp <= h.max_hp * 0.3
 	_bar(Rect2(50, 640, 336, 36), h.hp / h.max_hp, Color("5e1a2b") if low else Color("12464f"), Color("a32a35") if low else Color("1f8a84"), Color("e0523f") if low else Color("5fd6b8"))
 	_text(Vector2(50, 666), "%d / %d" % [ceili(h.hp), roundi(h.max_hp)], 22, CREAM, 336, HORIZONTAL_ALIGNMENT_CENTER)
+	for i in world.bag.size():
+		var r := Rect2(50 + i * 58, 584, 52, 52)
+		draw_style_box(lit if world.bag[i] in Data.RECIPES else plain, r)
+		Icons.draw(self, world.bag[i], r.get_center(), 1)
 	for i in 4:
 		var r := Rect2(480 + i * 82, 624, SLOT, SLOT)
 		var id := h.slots[i]
@@ -84,7 +88,19 @@ func _draw() -> void:
 				var k := h.cds[i] / h.cooldown_of(i)
 				draw_rect(Rect2(r.position + Vector2(6, 6), Vector2(SLOT - 12, roundf((SLOT - 12) * k / 2.0) * 2.0)), Color(INK, 0.78))
 				_text(r.position + Vector2(0, 44), "%.1f" % h.cds[i], 22, CREAM, SLOT, HORIZONTAL_ALIGNMENT_CENTER)
+			pips(self, Vector2(r.get_center().x, r.end.y + 8), world, id)
+			if world.is_super(id):
+				draw_rect(r.grow(2), Color(Data.ABILITIES[id].color, 0.65 + 0.35 * sin(world.time * 5.0)), false, 4.0)
 		_text(r.position + Vector2(7, 18), names[i], 18, GOLD if ready else Color("aaa6bd"))
+
+## Уровень способности: ромбики под значком, у супер-версии все горят её цветом.
+static func pips(ci: CanvasItem, at: Vector2, w: World, id: String) -> void:
+	var level := w.skill_level(id)
+	for k in Data.SKILL_MAX:
+		var c := at + Vector2((k - (Data.SKILL_MAX - 1) / 2.0) * 13.0, 0)
+		var on: Color = Data.ABILITIES[id].color if w.is_super(id) else GOLD
+		ci.draw_rect(Rect2(c - Vector2(5, 5), Vector2(10, 10)), INK)
+		ci.draw_rect(Rect2(c - Vector2(3, 3), Vector2(6, 6)), on if k < level else Color("3a2d55"))
 
 ## Числа урона и названия комбо рисуются поверх мира в полном разрешении, чтобы их было легко читать.
 func _floating() -> void:

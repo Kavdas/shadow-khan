@@ -13,6 +13,8 @@ func _ready() -> void:
 	Save.persist = false
 	Save.gold = 0
 	Save.camp = {}
+	Save.hero = "mergen"
+	Save.layouts = {}
 	Save.cleared = 0
 	Save.fullscreen = false
 	Save.lang = "ru"
@@ -161,6 +163,7 @@ func _ready() -> void:
 			w.xp = 3.0
 			w.level = 14
 			w.drafts = 0
+			w.finds = 0
 			w.hero.order_move(w.hero.position + Vector2.from_angle(step * 0.5) * 120.0)
 			var e := w.nearest_enemy(w.hero.position, 300.0)
 			if e:

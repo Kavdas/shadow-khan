@@ -32,6 +32,9 @@ var firing := false
 ## Игра на стрелках без мыши: способности сами наводятся на ближайшего врага. Движение мыши возвращает прицел курсору.
 var no_mouse := false
 var practice := false
+var forever := false
+## Способность, которую игрок взял, чтобы переставить. -1: ничего не взято.
+var lifted := -1
 var chapter := 0
 ## Карточки не реагируют первые мгновения: в бою игрок часто щёлкает мышью.
 var guard_until := 0
@@ -115,7 +118,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 			show_draft()
 		elif screen_name == "keys":
 			show_settings(back)
-		elif screen_name in ["chapters", "camp"]:
+		elif screen_name == "bag":
+			show_find()
+		elif screen_name in ["chapters", "camp", "heroes"]:
 			show_menu()
 		elif world and screen == null:
 			show_pause()
@@ -123,6 +128,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 		pick(offers[c - KEY_1])
 	elif screen_name == "draft" and c == KEY_4:
 		reroll()
+	elif screen_name == "find" and c >= KEY_1 and c <= KEY_3 and c - KEY_1 < offers.size():
+		pick_item(offers[c - KEY_1])
+	elif screen_name == "find" and c == KEY_4:
+		skip_item()
+	elif screen_name == "bag" and c >= KEY_1 and c <= KEY_4:
+		_put_item(c - KEY_1)
 	elif screen_name == "chapters" and c >= KEY_1 and c <= KEY_3:
 		_enter(c - KEY_1)
 	elif screen_name == "slots" and c >= KEY_1 and c <= KEY_4:
@@ -203,6 +214,15 @@ func start_run(n := chapter) -> void:
 	Sfx.music("battle")
 	world.start_chapter(n)
 
+## Бесконечная ночь: отдельный режим, открыт с самого начала.
+func start_forever() -> void:
+	chapter = 0
+	_new_world()
+	practice = false
+	forever = true
+	Sfx.music("battle")
+	world.start_forever()
+
 ## Тренировка: босс последней открытой главы, типичный набор наград и выбор четвёртой способности.
 func start_practice() -> void:
 	chapter = mini(Save.cleared, Data.CHAPTERS.size() - 1)
@@ -214,6 +234,7 @@ func start_practice() -> void:
 
 func _new_world() -> void:
 	clear_run()
+	forever = false
 	rerolls = Data.REROLLS + int(Save.camp.get("camp_reroll", 0))
 	close_screen()
 	world = World.new()
@@ -221,10 +242,14 @@ func _new_world() -> void:
 	stage = _pixel_stage(world)
 	add_child(stage)
 	move_child(stage, 0)
+	world.apply_hero(Save.hero)
 	world.apply_camp(Save.camp)
+	world.hero.slots.assign(Save.layout)
+	world.forged.connect(func(_item: String) -> void: Platform.unlock("FORGE"))
+	world.mastered.connect(func(_skill: String) -> void: Platform.unlock("SUPER"))
 	hud = Hud.new()
 	hud.world = world
-	hud.lesson = 4 if Save.trained else 0
+	hud.lesson = 4 if Save.trained or Save.hero != "mergen" else 0
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(hud)
@@ -270,8 +295,36 @@ func _on_combo(id: String) -> void:
 func _on_leveled() -> void:
 	release_input()
 	guard_until = Time.get_ticks_msec() + 300
-	offers = world.roll_draft()
-	show_draft()
+	if world.finds > 0:
+		offers = world.roll_finds()
+		show_find()
+	else:
+		offers = world.roll_draft()
+		show_draft()
+
+func pick_item(id: String) -> void:
+	if Time.get_ticks_msec() < guard_until:
+		return
+	Sfx.play("ui")
+	if world.bag.size() >= Data.BAG and not world.merges(id):
+		pending = id
+		show_bag()
+		return
+	pending = id
+	_put_item(-1)
+
+func _put_item(slot: int) -> void:
+	world.take_item(pending, slot)
+	world.finds -= 1
+	resume()
+
+func skip_item() -> void:
+	if Time.get_ticks_msec() < guard_until:
+		return
+	Sfx.play("coin")
+	world.gold += Data.SKIP_GOLD
+	world.finds -= 1
+	resume()
 
 func pick(id: String) -> void:
 	if Time.get_ticks_msec() < guard_until:
@@ -308,6 +361,7 @@ func reroll() -> void:
 func finish(won: bool) -> void:
 	release_input()
 	var opened := false
+	var record := false
 	if won:
 		world.score += 500 * (chapter + 1)
 		Platform.unlock("BOSS_" + String(Data.CHAPTERS[chapter].boss))
@@ -318,11 +372,17 @@ func finish(won: bool) -> void:
 		if opened:
 			Save.cleared = chapter + 1
 		_bank(150 if won else 0)
+		if forever:
+			record = int(world.t) > Save.best_time
+			Save.best_time = maxi(Save.best_time, int(world.t))
+			Save.store()
 		Save.submit_score(world.score)
 	Sfx.play("win" if won else "lose")
 	var box := open_screen("end")
 	box.add_child(picture(STAG, 2))
-	title(box, "WIN" if won else "LOSE")
+	title(box, "FOREVER" if forever else "WIN" if won else "LOSE")
+	if forever:
+		label(box, tr("NEW_RECORD") if record else tr("BEST_TIME") % Hud.clock(Save.best_time), 22, Color("5fd6b8"))
 	label(box, tr("RESULT") % [Hud.clock(world.t), world.level, world.kills], 22)
 	label(box, tr("RESULT2") % [world.score, world.combos], 22)
 	if practice:
@@ -335,7 +395,7 @@ func finish(won: bool) -> void:
 		if chapter + 1 < Data.CHAPTERS.size():
 			button(box, "NEXT_CHAPTER", start_run.bind(chapter + 1))
 		button(box, "ENDLESS", _stay)
-	button(box, "AGAIN", start_practice if practice else start_run)
+	button(box, "AGAIN", start_practice if practice else start_forever if forever else start_run)
 	if not practice:
 		button(box, "CAMP", show_camp)
 	button(box, "TO_MENU", show_menu)
@@ -372,6 +432,9 @@ func _hold_buttons() -> void:
 func open_screen(id: String) -> VBoxContainer:
 	close_screen()
 	screen_name = id
+	lifted = -1
+	if hud:
+		hud.hide()
 	Sfx.duck(id != "menu" and world != null)
 	var bg := ColorRect.new()
 	bg.theme = th
@@ -405,6 +468,8 @@ func close_screen() -> void:
 		Sfx.duck(false)
 	screen = null
 	screen_name = ""
+	if hud:
+		hud.show()
 	rebinding = -1
 
 func label(box: Control, s: String, px: int, c := Color("f5ecd8")) -> Label:
@@ -495,10 +560,10 @@ func show_keys() -> void:
 	var box := open_screen("keys")
 	title(box, "KEYS")
 	label(box, tr("SCHEME_" + Save.scheme), 18, Color("aaa6bd"))
-	var ids := ["hook", "wall", "push", "SLOT4"]
+	var ids: Array[String] = world.hero.slots.duplicate() if world else Save.layout.duplicate()
 	for i in 4:
-		if world and world.hero.slots[i] != "":
-			ids[i] = world.hero.slots[i]
+		if ids[i] == "":
+			ids[i] = "SLOT4"
 	for i in 4:
 		var b := button(box, "", _wait_key.bind(i))
 		b.name = "Key%d" % i
@@ -537,7 +602,7 @@ func show_menu() -> void:
 	open_screen("menu")
 	var box := VBoxContainer.new()
 	box.position = Vector2(64, 44)
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 4)
 	screen.add_child(box)
 	var logo := picture(LOGO[Save.lang], 2)
 	logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -546,15 +611,19 @@ func show_menu() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 6
 	box.add_child(gap)
-	var buttons: Array[Button] = [button(box, "PLAY", show_chapters), button(box, "CAMP", show_camp), button(box, "PRACTICE", start_practice), button(box, "SETTINGS", show_settings.bind(show_menu))]
+	var buttons: Array[Button] = [button(box, "PLAY", show_chapters), button(box, "FOREVER", start_forever), button(box, "HERO", show_heroes), button(box, "CAMP", show_camp), button(box, "PRACTICE", start_practice), button(box, "SETTINGS", show_settings.bind(show_menu))]
 	if not OS.has_feature("web"):
 		buttons.append(button(box, "QUIT", func() -> void: get_tree().quit()))
+	buttons[2].text = tr("HERO") % tr("H_" + Save.hero)
 	for b in buttons:
+		b.custom_minimum_size.y = 40
+		for state: Array in [["normal", UI_BUTTON], ["hover", UI_HOVER], ["pressed", UI_PRESS], ["focus", UI_HOVER]]:
+			b.add_theme_stylebox_override(state[0], Hud.box(state[1], 8, 6))
 		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		# Золотой ромб у выбранного пункта.
 		b.draw.connect(func() -> void:
 			if b.has_focus() or b.is_hovered():
-				b.draw_texture(UI_GRAB, Vector2(-34, 10)))
+				b.draw_texture(UI_GRAB, Vector2(-34, 7)))
 	buttons[0].grab_focus()
 	var foot := VBoxContainer.new()
 	foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -566,6 +635,8 @@ func show_menu() -> void:
 	best.add_theme_constant_override("separation", 14)
 	screen.add_child(best)
 	label(best, tr("BEST") % Save.best, 22, Color("f2c14e"))
+	if Save.best_time > 0:
+		label(best, tr("BEST_NIGHT") % Hud.clock(Save.best_time), 22, Color("d3b0ff"))
 	label(best, tr("GOLD") % Save.gold, 22, Color("f5ecd8"))
 
 ## Карта глав: следующая открывается после победы над боссом.
@@ -618,6 +689,64 @@ func _chapter_card(i: int) -> Button:
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
 
+## Персонажи: щелчок выбирает купленного или покупает нового.
+func show_heroes() -> void:
+	var box := open_screen("heroes")
+	title(box, "HEROES")
+	label(box, tr("GOLD") % Save.gold, 22, Color("f2c14e"))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 12)
+	box.add_child(grid)
+	for id: String in Data.HEROES:
+		var card := _hero_card(id)
+		grid.add_child(card)
+		if id == Save.hero:
+			card.grab_focus()
+	button(box, "BACK", show_menu)
+
+func _hero_card(id: String) -> Button:
+	var h: Dictionary = Data.HEROES[id]
+	var own := id in Save.heroes
+	var chosen := id == Save.hero
+	var b := Button.new()
+	b.name = id
+	b.custom_minimum_size = Vector2(396, 224)
+	b.disabled = not own and Save.gold < h.cost
+	for state: Array in [["normal", UI_CARD], ["hover", UI_CARD_HOVER], ["focus", UI_CARD_HOVER], ["pressed", UI_CARD], ["disabled", UI_CARD]]:
+		b.add_theme_stylebox_override(state[0], Hud.box(state[1], 24))
+	b.pressed.connect(func() -> void:
+		var bought := id not in Save.heroes
+		if Save.take_hero(id):
+			Sfx.play("combo" if bought else "ui")
+			show_heroes())
+	b.draw.connect(func() -> void:
+		var tex: Texture2D = Hero.SKINS[id]
+		var s := Vector2(tex.get_width() / 4.0, tex.get_height() / 2.0)
+		b.draw_circle(Vector2(76, 84), 54, Color("120c1c"))
+		b.draw_arc(Vector2(76, 84), 54, 0, TAU, 40, Color("f2c14e") if chosen else Color("55447a"), 4.0)
+		b.draw_texture_rect_region(tex, Rect2((Vector2(76, 80) - s * 2.0).round(), s * 4.0), Rect2(Vector2.ZERO, s), Color.WHITE if own else Color(0.62, 0.6, 0.72))
+		for i in 3:
+			Icons.draw(b, h.start[i], Vector2(180 + i * 60, 184), 2)
+		var state := tr("HERO_ON") if chosen else tr("HERO_PICK") if own else str(h.cost)
+		if not own:
+			b.draw_texture_rect(preload("res://art/gold_3.png"), Rect2(34, 174, 18, 18), false)
+		b.draw_string(SMALL, Vector2(16, 190), state, HORIZONTAL_ALIGNMENT_CENTER, 124, 18, Color("5fd6b8") if own else Color("f2c14e") if not b.disabled else Color("aaa6bd"))
+		if chosen:
+			b.draw_rect(Rect2(Vector2(8, 8), b.size - Vector2(16, 16)), Color("f2c14e"), false, 4.0))
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 18)
+	v.offset_left = 146
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	for line: Array in [[tr("H_" + id), 22, Color("f2c14e")], [tr("H_" + id + "_d"), 18, Color("f5ecd8")]]:
+		var l := label(v, line[0], line[1], line[2])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
+
 ## Юрта: золото с забегов меняется на постоянные улучшения.
 func show_camp() -> void:
 	clear_run()
@@ -664,6 +793,7 @@ func show_pause() -> void:
 	world.running = false
 	var box := open_screen("pause")
 	title(box, "PAUSE")
+	_skill_row(box, show_pause)
 	if not world.owned.is_empty():
 		var parts: Array[String] = []
 		for id: String in world.owned:
@@ -691,6 +821,153 @@ func show_draft() -> void:
 	var again := button(box, "", reroll)
 	again.text = "4. " + tr("REROLL") % rerolls
 	again.disabled = rerolls <= 0
+	_skill_row(box, show_draft)
+
+## Сундук: один предмет из трёх. Пара соединяется сама.
+func show_find() -> void:
+	var box := open_screen("find")
+	title(box, "FIND")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 22)
+	box.add_child(row)
+	for i in offers.size():
+		var card := _card(offers[i], i, pick_item.bind(offers[i]), Vector2(320, 330))
+		row.add_child(card)
+		if i == 0 and no_mouse:
+			card.grab_focus()
+	button(box, "", skip_item).text = "4. " + tr("SKIP") % Data.SKIP_GOLD
+	_skill_row(box, show_find)
+
+func show_bag() -> void:
+	var box := open_screen("bag")
+	title(box, "SLOT_PICK")
+	label(box, tr("BAG_FOR") % tr(pending), 22, Color("8fdcff"))
+	label(box, tr(pending + "_d"), 18)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	box.add_child(row)
+	for i in world.bag.size():
+		var card := _card(world.bag[i], i, _put_item.bind(i), Vector2(284, 332))
+		row.add_child(card)
+		if i == 0 and no_mouse:
+			card.grab_focus()
+	button(box, "BACK", show_find)
+
+## Предмет сумки в общем ряду: при наведении рассказывает о себе и о своей паре.
+func _item_tile(i: int, note: Label) -> Button:
+	var b := Button.new()
+	b.name = "Item%d" % i
+	b.custom_minimum_size = Vector2(60, 88)
+	for state: String in ["normal", "hover", "focus", "pressed"]:
+		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	var id: String = world.bag[i] if i < world.bag.size() else ""
+	var about := func() -> void:
+		if lifted < 0:
+			note.text = tr("BAG_EMPTY") if id == "" else "%s: %s. %s" % [tr(id), tr(id + "_d"), _pair_note(id)]
+	b.mouse_entered.connect(about)
+	b.focus_entered.connect(about)
+	b.draw.connect(func() -> void:
+		var r := Rect2(2, 6, 56, 56)
+		b.draw_style_box(hud.lit if b.is_hovered() or b.has_focus() or id in Data.RECIPES else hud.plain, r)
+		if id != "":
+			Icons.draw(b, id, r.get_center(), 1))
+	return b
+
+func _pair_note(id: String) -> String:
+	if id in Data.RECIPES:
+		return tr("LEGEND")
+	return tr("PAIR") % [tr(Data.partner_of(id)), tr(Data.recipe_of(id))]
+
+## Четыре способности забега. Щелчок по двум или перетаскивание меняет их местами.
+func _skill_row(box: Control, reopen: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	box.add_child(row)
+	var note := label(box, tr("SWAP_HINT"), 18, Color("aaa6bd"))
+	note.custom_minimum_size = Vector2(760, 44)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for i in 4:
+		row.add_child(_skill_tile(i, row, note, reopen))
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 20
+	row.add_child(gap)
+	for i in Data.BAG:
+		row.add_child(_item_tile(i, note))
+
+func _skill_tile(i: int, row: Control, note: Label, reopen: Callable) -> Button:
+	var b := Button.new()
+	b.name = "Skill%d" % i
+	b.custom_minimum_size = Vector2(76, 88)
+	for state: String in ["normal", "hover", "focus", "pressed"]:
+		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	var swap := func(from: int) -> void:
+		Sfx.play("ui")
+		swap_skills(from, i)
+		reopen.call()
+	b.pressed.connect(func() -> void:
+		if lifted < 0:
+			Sfx.play("ui")
+			lifted = i
+			note.text = tr("SWAP_PICKED")
+		elif lifted == i:
+			lifted = -1
+			note.text = tr("SWAP_HINT")
+		else:
+			swap.call(lifted)
+		for other in row.get_children():
+			other.queue_redraw())
+	var about := func() -> void:
+		if lifted < 0:
+			note.text = _skill_info(i)
+	b.mouse_entered.connect(about)
+	b.focus_entered.connect(about)
+	b.set_drag_forwarding(
+		func(_at: Vector2) -> Variant:
+			var ghost := Control.new()
+			ghost.draw.connect(func() -> void: Icons.draw(ghost, world.hero.slots[i], Vector2.ZERO, 2))
+			if world.hero.slots[i] == "":
+				return null
+			b.set_drag_preview(ghost)
+			return {"skill": i},
+		func(_at: Vector2, data: Variant) -> bool: return data is Dictionary and data.has("skill") and data.skill != i,
+		func(_at: Vector2, data: Variant) -> void: swap.call(int(data.skill)))
+	b.draw.connect(func() -> void:
+		var id := world.hero.slots[i]
+		var r := Rect2(4, 0, 68, 68)
+		b.draw_style_box(hud.lit if lifted == i or b.is_hovered() or b.has_focus() else hud.plain, r)
+		if id != "":
+			Icons.draw(b, id, r.get_center() + Vector2(2, 4), 2)
+			Hud.pips(b, Vector2(38, 78), world, id)
+		if lifted == i:
+			b.draw_rect(r, Color("fff0a8"), false, 4.0)
+		b.draw_string_outline(SMALL, Vector2(11, 18), Binds.names()[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 8, Hud.INK)
+		b.draw_string(SMALL, Vector2(11, 18), Binds.names()[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("f2c14e")))
+	return b
+
+func _skill_info(i: int) -> String:
+	var id := world.hero.slots[i]
+	if id == "":
+		return tr("SLOT4")
+	if world.is_super(id):
+		return "%s: %s" % [tr("S_" + id), tr("S_" + id + "_d")]
+	var parts: Array[String] = []
+	for t: String in Data.TALENTS:
+		if Data.TALENTS[t][0] == id and world.tal(t) > 0:
+			parts.append(tr(t) + (" ×%d" % world.tal(t) if world.tal(t) > 1 else ""))
+	var head := tr("TALENT") % [tr(id), world.skill_level(id), Data.SKILL_MAX]
+	return head + (". " + ", ".join(parts) if not parts.is_empty() else "")
+
+## Новое место стартовых способностей запоминается для следующих забегов.
+func swap_skills(a: int, b: int) -> void:
+	var slots := world.hero.slots
+	var same := func(i: int) -> bool: return Save.layout[i] == "" or Save.layout[i] == slots[i]
+	if same.call(a) and same.call(b):
+		var id := Save.layout[a]
+		Save.layout[a] = Save.layout[b]
+		Save.layout[b] = id
+		Save.store()
+	world.hero.swap_slots(a, b)
 
 func show_slots() -> void:
 	var box := open_screen("slots")
@@ -709,15 +986,20 @@ func show_slots() -> void:
 
 func _card(id: String, i: int, act: Callable, size: Vector2) -> Button:
 	var ability := Data.ABILITIES.has(id)
-	var rarity: int = 0 if ability else Data.UPGRADES[id][0]
-	var col: Color = Data.ABILITIES[id].color if ability else Data.RARITY_COLOR[rarity]
+	# Улучшение показывает значок и цвет своей способности.
+	var skill: String = Data.TALENTS[id][0] if Data.TALENTS.has(id) else id if ability else ""
+	var next := world.skill_level(skill) + 1 if Data.TALENTS.has(id) else 0
+	var thing := id in Data.ITEMS or id in Data.RECIPES
+	var merge := screen_name == "find" and world.merges(id)
+	var rarity: int = 0 if skill != "" or thing else Data.UPGRADES[id][0]
+	var col: Color = Data.ABILITIES[skill].color if skill != "" else Color("ffb347") if merge or id in Data.RECIPES else Color("8fdcff") if thing else Data.RARITY_COLOR[rarity]
 	var b := Button.new()
 	b.custom_minimum_size = size
 	for state: Array in [["normal", UI_CARD], ["hover", UI_CARD_HOVER], ["focus", UI_CARD_HOVER], ["pressed", UI_CARD]]:
 		b.add_theme_stylebox_override(state[0], Hud.box(state[1], 24))
 	b.pressed.connect(act)
 	b.draw.connect(func() -> void:
-		if rarity > 0:
+		if merge or rarity > 0 or next == Data.SKILL_MAX:
 			b.draw_rect(Rect2(Vector2(8, 8), b.size - Vector2(16, 16)), Color(col, 0.9), false, 4.0)
 		# Диск под значком: у редких наград он светится их цветом.
 		var c := Vector2(size.x / 2, 70)
@@ -726,18 +1008,28 @@ func _card(id: String, i: int, act: Callable, size: Vector2) -> Button:
 			b.draw_line(c + d * 44, c + d * 52, Color(col, 0.7), 4.0)
 		b.draw_circle(c, 42, Color("120c1c"))
 		b.draw_arc(c, 42, 0, TAU, 40, Color(col, 0.8), 4.0)
-		Icons.draw(b, id, c, 2))
+		Icons.draw(b, skill if skill != "" else id, c, 2)
+		for k in Data.SKILL_MAX if next > 0 else 0:
+			var pip := c + Vector2((k - 2) * 18.0, 56)
+			b.draw_rect(Rect2(pip - Vector2(7, 7), Vector2(14, 14)), Color("120c1c"))
+			b.draw_rect(Rect2(pip - Vector2(5, 5), Vector2(10, 10)), Color("fff0a8") if k == next - 1 else col if k < next else Color("3a2d55")))
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 20)
-	v.offset_top = 126
+	v.offset_top = 142 if next > 0 else 126
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
 	var kind := tr("R_%d" % rarity)
-	if screen_name == "slots":
-		kind = Binds.names()[i]
+	if thing:
+		kind = tr("MERGE") % tr(Data.recipe_of(id)) if merge else tr("PAIR_ONLY") % tr(Data.partner_of(id)) if screen_name == "bag" and id in Data.ITEMS else _pair_note(id)
+	elif screen_name == "slots":
+		kind = "%s.  %s" % [Binds.names()[i], tr("S_" + id) if world.is_super(id) else tr("LEVEL") % world.skill_level(id)]
 	elif ability:
-		kind = tr("NEW_ABILITY") % Binds.names()[3] if "" in world.hero.slots else tr("WILL_REPLACE")
-	for line: Array in [["%d. %s" % [i + 1, tr(id)], 22, col], [tr(id + "_d"), 18, Color("f5ecd8")], [kind, 18, Color("aaa6bd")]]:
+		kind = tr("NEW_ABILITY") % Binds.names()[world.hero.slots.find("")] if "" in world.hero.slots else tr("WILL_REPLACE")
+	elif next == Data.SKILL_MAX:
+		kind = tr("SUPER_NOW") % tr("S_" + skill)
+	elif next > 0:
+		kind = tr("TALENT") % [tr(skill), next, Data.SKILL_MAX]
+	for line: Array in [["%d. %s" % [i + 1, tr(id)], 22, col], [tr(id + "_d"), 18, Color("f5ecd8")], [kind, 18, Color("ffe08a") if next == Data.SKILL_MAX or merge else Color("aaa6bd")]]:
 		var l := label(v, line[0], line[1], line[2])
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE

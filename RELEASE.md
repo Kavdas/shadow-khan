@@ -28,7 +28,7 @@
 - [ ] Анкета о контенте: раздел об ИИ касается прежде всего контента в игре (арт, звук, тексты, перевод). Тексты этого прототипа написаны ИИ, код и рисованная им графика, музыка и звуки тоже. Опиши это честно, если они останутся.
 - [ ] Вписать App ID и Depot ID в `steam/app_build.vdf`, загрузить сборку через steamcmd.
 - [ ] Поставить аддон GodotSteam. `scripts/platform.gd` подхватит его сам, но с настоящим Steam это ещё не проверено.
-- [ ] Завести достижения: `FIRST_WIN`, `BOSS_alpha`, `BOSS_stone`, `BOSS_khan` и `COMBO_` + `IMPACT`, `BORDER`, `FIREHOOK`, `SPREAD`, `STEAM`, `SHATTER`, `CONDUCT`, `FIREDASH`, `FIRESTORM`, `FIRERAIN`, `DETONATE`, `HUNT`.
+- [ ] Завести достижения: `FIRST_WIN`, `BOSS_alpha`, `BOSS_stone`, `BOSS_khan`, `SUPER` (первая супер-способность), `FORGE` (первый легендарный предмет) и `COMBO_` + `IMPACT`, `BORDER`, `FIREHOOK`, `SPREAD`, `STEAM`, `SHATTER`, `CONDUCT`, `FIREDASH`, `FIRESTORM`, `FIRERAIN`, `DETONATE`, `HUNT`.
 - [Steam Direct](https://partner.steamgames.com/steamdirect), [взнос](https://partner.steamgames.com/doc/gettingstarted/appfee), [выпуск](https://partner.steamgames.com/doc/store/releasing), [анкета](https://partner.steamgames.com/doc/gettingstarted/contentsurvey), [загрузка](https://partner.steamgames.com/doc/sdk/uploading)
 
 ## Чего не хватает для платной версии
