@@ -34,6 +34,10 @@ func _ready() -> void:
 		d.bus = "Music"
 		d.volume_db = -60.0
 		add_child(d)
+		# В браузере тема не зацикливается сама: доиграв, запускаем её снова.
+		d.finished.connect(func() -> void:
+			if d == decks[0]:
+				d.play())
 		decks.append(d)
 	for i in 14:
 		var p := AudioStreamPlayer.new()

@@ -549,6 +549,10 @@ func _mouse(b: MouseButton, at: Vector2, down: bool) -> void:
 	await _send(ev)
 
 func _lessons() -> void:
+	Sfx.music("battle")
+	Sfx.decks[0].stop()
+	Sfx.decks[0].finished.emit()
+	check(Sfx.decks[0].playing, "доигравшая тема начинается снова")
 	Save.trained = false
 	var m: Node = load("res://main.tscn").instantiate()
 	m.pause_on_blur = false
