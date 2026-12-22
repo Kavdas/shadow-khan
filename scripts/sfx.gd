@@ -1,0 +1,62 @@
+extends Node
+## Звуки синтезируются при запуске, поэтому вопросов с лицензиями нет.
+
+const RATE := 22050
+var bank := {}
+var players: Array[AudioStreamPlayer] = []
+var last := {}
+var next := 0
+## Свой генератор: звук не должен влиять на случайность боя.
+var rng := RandomNumberGenerator.new()
+
+func _ready() -> void:
+	# имя: [частота в начале, в конце, длительность, доля шума, громкость]
+	var defs := {
+		"hook": [300, 900, 0.16, 0.2, 0.4], "wall": [140, 60, 0.5, 0.8, 0.5],
+		"push": [500, 90, 0.28, 0.75, 0.6], "frost": [1500, 500, 0.35, 0.35, 0.35],
+		"chain": [1900, 200, 0.2, 0.6, 0.4], "dash": [250, 700, 0.14, 0.6, 0.4],
+		"tornado": [180, 420, 0.5, 0.85, 0.45], "drum": [110, 45, 0.4, 0.25, 0.8],
+		"rain": [900, 300, 0.45, 0.85, 0.35], "idol": [90, 40, 0.35, 0.6, 0.7],
+		"swap": [900, 300, 0.22, 0.1, 0.4], "mark": [700, 1100, 0.12, 0.05, 0.35],
+		"shot": [800, 500, 0.06, 0.1, 0.2], "hit": [220, 80, 0.1, 0.4, 0.4],
+		"hurt": [160, 60, 0.22, 0.4, 0.6], "die": [320, 50, 0.22, 0.5, 0.35],
+		"combo": [520, 1040, 0.18, 0.0, 0.4], "boom": [120, 30, 0.45, 0.6, 0.8],
+		"ui": [600, 700, 0.05, 0.0, 0.25], "win": [390, 1170, 0.8, 0.0, 0.4],
+		"lose": [300, 60, 0.9, 0.1, 0.5],
+	}
+	for key: String in defs:
+		bank[key] = _make(defs[key])
+	for i in 14:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		players.append(p)
+
+func _make(d: Array) -> AudioStreamWAV:
+	var n := int(RATE * float(d[2]))
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var phase := 0.0
+	var noise := 0.0
+	for i in n:
+		var k := float(i) / n
+		phase += TAU * lerpf(d[0], d[1], k) / RATE
+		noise = lerpf(noise, rng.randf_range(-1.0, 1.0), 0.45)
+		var env := minf(k * 40.0, 1.0) * pow(1.0 - k, 2.0)
+		var v := lerpf(sin(phase) + 0.3 * sin(phase * 2.0), noise * 1.6, d[3]) * env * float(d[4])
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32000))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.data = data
+	return w
+
+func play(key: String, pitch := 1.0) -> void:
+	var now := Time.get_ticks_msec()
+	if now - int(last.get(key, -1000)) < 45:
+		return
+	last[key] = now
+	var p := players[next]
+	next = (next + 1) % players.size()
+	p.stream = bank[key]
+	p.pitch_scale = pitch * rng.randf_range(0.94, 1.06)
+	p.play()

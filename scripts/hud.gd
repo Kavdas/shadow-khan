@@ -1,0 +1,132 @@
+class_name Hud
+extends Control
+## Полоса здоровья, способности, волна и очки.
+
+const SLOT := 68.0
+var world: World
+## Обучение: 0 бег, 1 стена, 2 крюк, 3 похвала, 4 пройдено. Показывается, пока игрок не сделал первое комбо.
+var lesson := 4
+var praise := 0.0
+const SLOT_ON := preload("res://art/ui_slot.png")
+const SLOT_OFF := preload("res://art/ui_slot_off.png")
+const INK := Color("120c1c")
+const CREAM := Color("f5ecd8")
+const GOLD := Color("f2c14e")
+var font := ThemeDB.fallback_font
+const SMALL := preload("res://fonts/small.ttf")
+
+static func box(tex: Texture2D, margin: float, pad := 10.0) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.set_texture_margin_all(margin)
+	sb.set_content_margin_all(pad)
+	return sb
+
+var lit := box(SLOT_ON, 8)
+var plain := box(SLOT_OFF, 8)
+
+## Полоса из делений: каждое деление ровно в несколько пикселей.
+func _bar(r: Rect2, k: float, dark: Color, mid: Color, light: Color) -> void:
+	draw_style_box(lit, r)
+	var inner := r.grow(-6)
+	draw_rect(inner, INK)
+	var w := floorf(inner.size.x * k / 2.0) * 2.0
+	draw_rect(Rect2(inner.position, Vector2(w, inner.size.y)), mid)
+	draw_rect(Rect2(inner.position, Vector2(w, 4)), light)
+	draw_rect(Rect2(inner.position + Vector2(0, inner.size.y - 4), Vector2(w, 4)), dark)
+	for x in range(20, int(inner.size.x), 20):
+		draw_rect(Rect2(inner.position + Vector2(x, 0), Vector2(2, inner.size.y)), Color(INK, 0.45))
+
+func _process(_d: float) -> void:
+	step_lesson(_d)
+	queue_redraw()
+
+func _text(pos: Vector2, s: String, size_px: int, c: Color, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	var face: Font = SMALL if size_px == 18 else font
+	draw_string_outline(face, pos, s, align, width, size_px, 8, INK)
+	draw_string(face, pos, s, align, width, size_px, c)
+
+func _draw() -> void:
+	if world == null:
+		return
+	var h := world.hero
+	_floating()
+	var names := Binds.names()
+	var boss := world.boss
+	_text(Vector2(50, 48), tr("BOSS_WAVE") if world.wave == Data.BOSS_WAVE else tr("WAVE") % [world.wave, Data.WAVES.size()], 22, CREAM)
+	_text(Vector2(930, 48), tr("SCORE") % world.score, 22, GOLD, 300, HORIZONTAL_ALIGNMENT_RIGHT)
+	if boss and not boss.dead:
+		_boss(boss)
+	elif world.wave < Data.BOSS_WAVE:
+		_lesson(names)
+	var low := h.hp <= h.max_hp * 0.3
+	_bar(Rect2(50, 640, 336, 36), h.hp / h.max_hp, Color("5e1a2b") if low else Color("12464f"), Color("a32a35") if low else Color("1f8a84"), Color("e0523f") if low else Color("5fd6b8"))
+	_text(Vector2(50, 666), "%d / %d" % [ceili(h.hp), roundi(h.max_hp)], 22, CREAM, 336, HORIZONTAL_ALIGNMENT_CENTER)
+	for i in 4:
+		var r := Rect2(480 + i * 82, 624, SLOT, SLOT)
+		var id := h.slots[i]
+		var ready := id != "" and h.cds[i] <= 0.0
+		draw_style_box(lit if ready else plain, r)
+		if id != "":
+			Icons.draw(self, id, r.get_center() + Vector2(2, 4), 2)
+			if h.cds[i] > 0.0:
+				var k := h.cds[i] / h.cooldown_of(i)
+				draw_rect(Rect2(r.position + Vector2(6, 6), Vector2(SLOT - 12, roundf((SLOT - 12) * k / 2.0) * 2.0)), Color(INK, 0.78))
+				_text(r.position + Vector2(0, 44), "%.1f" % h.cds[i], 22, CREAM, SLOT, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(r.position + Vector2(7, 18), names[i], 18, GOLD if ready else Color("aaa6bd"))
+
+## Числа урона и названия комбо рисуются поверх мира в полном разрешении, чтобы их было легко читать.
+func _floating() -> void:
+	for t in world.texts:
+		var a: float = clampf(t.t * 3.0, 0.0, 1.0)
+		var px: int = 22 if t.size < 26 else 33
+		var w := font.get_string_size(t.s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		var at := Vector2(clampf(t.pos.x - w / 2, 8, 1272 - w), t.pos.y).round()
+		draw_string_outline(font, at, t.s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 8, Color(INK, a))
+		draw_string(font, at, t.s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(t.c, a))
+
+func step_lesson(d: float) -> void:
+	if world == null or not world.running:
+		return
+	if lesson == 0 and world.hero.gait > 150.0:
+		lesson = 1
+	if lesson == 1 and not world.walls.is_empty():
+		lesson = 2
+	if lesson == 3:
+		praise -= d
+		if praise <= 0.0:
+			lesson = 4
+
+func combo_done() -> void:
+	if lesson < 3:
+		lesson = 3
+		praise = 5.0
+
+func _lesson(names: Array) -> void:
+	var slot := -1
+	match lesson:
+		0: _hint(tr("LESSON_MOVE_" + Save.scheme))
+		1: slot = world.hero.slots.find("wall")
+		2: slot = world.hero.slots.find("hook")
+		3: _hint(tr("LESSON_DONE"))
+	if slot >= 0:
+		_hint(tr("LESSON_WALL" if lesson == 1 else "LESSON_HOOK") % names[slot])
+		if sin(world.time * 7.0) > 0.0:
+			draw_rect(Rect2(476 + slot * 82, 620, SLOT + 8, SLOT + 8), Color("fff0a8"), false, 4.0)
+
+## Подсказка справа от способностей.
+func _hint(s: String) -> void:
+	var at := Vector2(836, 642)
+	draw_multiline_string_outline(SMALL, at, s, HORIZONTAL_ALIGNMENT_LEFT, 400, 18, -1, 8, INK)
+	draw_multiline_string(SMALL, at, s, HORIZONTAL_ALIGNMENT_LEFT, 400, 18, -1, Color("5fd6b8"))
+
+func _boss(b: Boss) -> void:
+	var open := b.shield <= 0
+	_text(Vector2(240, 34), tr("BOSS_OPEN") if open else tr("BOSS_HINT"), 18, Color("ffe08a") if open else Color("c9b8ff"), 800, HORIZONTAL_ALIGNMENT_CENTER)
+	_bar(Rect2(386, 44, 508, 32), b.hp / b.max_hp, Color("5e1a2b") if open else Color("2e1a52"), Color("e0523f") if open else Color("5b2f8f"), Color("fff0a8") if open else Color("9a5fe0"))
+	draw_rect(Rect2(638, 46, 4, 28), GOLD)
+	for i in Boss.SHIELD_MAX:
+		var c := Vector2(912 + i * 22, 60)
+		for k: Array in [[12, INK], [9, Color("9a5fe0") if i < b.shield else Color("3a2d55")], [4, Color("d3b0ff") if i < b.shield else Color("221a33")]]:
+			var s: float = k[0]
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s), c + Vector2(s, 0), c + Vector2(0, s), c + Vector2(-s, 0)]), k[1])

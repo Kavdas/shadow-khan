@@ -1,0 +1,28 @@
+"AppBuild"
+{
+	"AppID" "YOUR_APP_ID"
+	"Desc" "Shadow Khan 0.4.1"
+	"ContentRoot" "../build/"
+	"BuildOutput" "../build/steam_output/"
+	"Depots"
+	{
+		"YOUR_WINDOWS_DEPOT_ID"
+		{
+			"FileMapping"
+			{
+				"LocalPath" "windows/*"
+				"DepotPath" "."
+				"recursive" "1"
+			}
+		}
+		"YOUR_LINUX_DEPOT_ID"
+		{
+			"FileMapping"
+			{
+				"LocalPath" "linux/*"
+				"DepotPath" "."
+				"recursive" "1"
+			}
+		}
+	}
+}
