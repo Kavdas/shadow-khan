@@ -21,6 +21,7 @@ PAL = {k: rgb(v) for k, v in {
     "x": "3a2a2a", "y": "5a3e30", "z": "80583a",
     "1": "3f7fd0", "2": "8fdcff",
     "3": "16262b", "4": "20393a", "8": "2f5145", "9": "4f6f4a", "0": "8f8748",
+    "A": "18233a", "B": "263a56", "C": "3f5d7a", "D": "86a9bd", "E": "1d141f", "F": "2b1c28", "G": "42272f",
 }.items()}
 CLEAR = (0, 0, 0, 0)
 BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
@@ -266,6 +267,96 @@ def wolf(i):
     return outline(p.im)
 sheet([wolf(i) for i in range(4)], "wolf")
 
+# ---------- Толпа: тени и костяные воины ----------
+SHADE = """
+.....lll......
+...llmmmll....
+..lmmmmmmml...
+..lmmnnmmmml..
+.lmmdnnmdmml..
+.lmmddnmddml..
+.lmmmnnmmmml..
+.lmmmkkkmmmll.
+.llmmkokmmmml.
+lmlmmmmmmmlml.
+l.lmmmmmmmml.l
+..lmmnmmnmml..""".strip("\n").split("\n")
+def shade(i):
+    im = new(16, 19); im.paste(ascii_img(SHADE, 14), (1, [1, 0, 1, 2][i])); d = ImageDraw.Draw(im); t = [1, 0, 1, 2][i]
+    for x, h in ((3, 4), (6, 6), (9, 5), (11, 3)):
+        w = [0, 1, 0, -1][(i + x) % 4]; d.line([(x, 12 + t), (x + w, min(18, 12 + h))], fill=PAL["m"]); d.line([(x + 1, 12 + t), (x + 1 + w, min(17, 11 + h))], fill=PAL["l"])
+    return outline(im)
+sheet([shade(i) for i in range(4)], "shade")
+BONES = """
+......vwwww.........
+.....vwwwwww........
+.....wwwwwwww.......
+.....wkkwwkkw.......
+.....wkjwwkjw.......
+.....vwwkkwwv.......
+......wkwkww........
+......vwwwwv........
+........vu..........
+....vuwwwwwwuv......
+...vw.uvwvvu.wv.....
+...w..wwwwww..w.....
+..wv..uvwvvu..vw....
+..w...wwwwww...w....
+..w....uvvu....w....
+.......bbbb.........
+......avvvva........
+......vv..vv........""".strip("\n").split("\n")
+walker([""] * 5 + BONES, "bones", legs("v", "w", "w"))
+
+# ---------- Боссы: Кокжал, матёрый волк, и Страж кургана ----------
+def alpha(step, kneel=0):
+    p = Pen(80, 54); b = [0, -2, 0, 1][step] + kneel; st = [0, 8, 1, -7][step] if not kneel else 0
+    for x, k, tone in ((22, -st, "k5"), (52, st, "k5"), (27, st, "566"), (58, -st, "566")):
+        p.shade([(x - 4, 28 + b), (x + 5, 28 + b), (x + 4 + k / 2, 41), (x + 3 + k, 51), (x - 3 + k, 51), (x - 2 + k / 2, 41)], tone, x - 5, x + 6)
+        for c in (-2, 1, 4): p.dot(x + k + c, 51, "w")
+    p.poly([(16, 20 + b), (6, 14 + b), (0, 19 + b), (2, 27 + b), (9, 31 + b), (18, 29 + b)], "6"); p.poly([(7, 17 + b), (2, 20 + b), (5, 26 + b), (12, 26 + b)], "7"); p.line([(1, 19 + b), (7, 17 + b)], "u")
+    p.shade([(13, 20 + b), (25, 15 + b), (44, 11 + b), (60, 16 + b), (62, 29 + b), (50, 35 + b), (30, 33 + b), (17, 33 + b)], "567uu", 10, 70)
+    # грива торчит иглами, на холке седая полоса (кок жал)
+    for i in range(12):
+        x = 22 + i * 3.3; h = 5 + (i * 7) % 4 + (4 if i > 6 else 0); y = 17 - i * 0.5 + b
+        p.poly([(x - 3, y + 3), (x + 3, y + 3), (x - 3, y - h)], "u" if i % 2 else "7"); p.line([(x, y + 1), (x - 3, y - h)], "2" if i % 2 else "1")
+    for x, y in ((24, 24), (29, 27), (34, 24), (40, 28)): p.line([(x, y + b), (x + 4, y + 2 + b)], "v")
+    p.line([(33, 19 + b), (39, 27 + b)], "f"); p.line([(36, 18 + b), (42, 26 + b)], "f")
+    # золотой ошейник степных царей
+    p.shade([(52, 12 + b), (58, 11 + b), (62, 32 + b), (55, 34 + b)], "abcd", 50, 63)
+    for y in (15, 20, 25, 30): p.dot(58 + (y - 15) // 6, y + b, "g")
+    p.poly([(55, 11 + b), (57, 0 + b), (63, 8 + b)], "6"); p.poly([(60, 10 + b), (64, -1 + b), (69, 9 + b)], "7"); p.line([(64, 1 + b), (66, 8 + b)], "u")
+    p.shade([(56, 11 + b), (66, 7 + b), (72, 11 + b), (79, 17 + b), (78, 21 + b), (66, 23 + b), (58, 26 + b)], "67uv", 54, 82)
+    p.poly([(62, 24 + b), (76, 23 + b), (72, 28 + b), (63, 29 + b)], "6"); p.poly([(64, 22 + b), (77, 21 + b), (75, 24 + b), (64, 25 + b)], "e")
+    for x in (66, 70, 74, 76): p.line([(x, 21 + b), (x, 23 + b)], "w")
+    for x in (67, 71): p.dot(x, 25 + b, "w")
+    p.poly([(77, 16 + b), (79, 17 + b), (78, 19 + b)], "k"); p.line([(66, 13 + b), (70, 14 + b)], "k"); p.line([(66, 14 + b), (69, 15 + b)], "2"); p.dot(68, 14 + b, "w"); p.dot(67, 15 + b, "1")
+    return outline(p.im)
+sheet([alpha(i) for i in range(4)] + [alpha(0, 6)], "alpha")
+
+def stone(step, kneel=0):
+    p = Pen(64, 70); b = [0, 1, 0, 1][step] + kneel; w = [0, 3, 0, -3][step] if not kneel else 0
+    for x, o in ((18, w), (36, -w)):
+        up = max(0, o); p.shade([(x, 52), (x + 11, 52), (x + 12, 66 - up), (x - 1, 66 - up)], "56uv", x - 2, x + 13); p.line([(x, 61 - up), (x + 10, 61 - up)], "5")
+    p.shade([(13, 22 + b), (51, 22 + b), (54, 40 + b), (47, 57), (17, 57), (10, 40 + b)], "56uuv", 8, 56)
+    for q in ([(20, 28 + b), (25, 34 + b), (23, 41 + b)], [(44, 45 + b), (40, 50 + b), (42, 55)], [(48, 28 + b), (44, 32 + b)]): p.line(q, "5"); p.line([(x + 1, y) for x, y in q], "v")
+    # светящиеся руны на груди и пояс
+    spiral(p.d, 26, 36 + b, 5, 0, 1, "j"); spiral(p.d, 38, 36 + b, 5, math.pi, -1, "j"); p.line([(32, 28 + b), (32, 46 + b)], "i"); p.dot(32, 36 + b, "w"); p.line([(29, 31 + b), (35, 31 + b)], "j")
+    p.line([(15, 49 + b), (49, 49 + b)], "a", 3); p.line([(15, 48 + b), (49, 48 + b)], "c"); p.ball(32, 49 + b, 4, 3.5, "abcd")
+    for s in (-1, 1):
+        cx = 32 + s * 23; y = 26 + b
+        p.ball(cx, y, 8.5, 8, "6uuvw" if s < 0 else "56uv"); p.shade([(cx - 5, y + 5), (cx + 5, y + 5), (cx + 6, y + 19), (cx - 6, y + 19)], "56uv", cx - 7, cx + 8); p.ball(cx, y + 23, 7.5, 6.5, "56uvw" if s < 0 else "56uv")
+        for k in (-3, 0, 3): p.line([(cx + k, y + 24), (cx + k, y + 28)], "5")
+        p.line([(cx - 5, y - 6), (cx + 2, y - 7)], "9"); p.dot(cx - 3, y - 5, "8"); p.dot(cx + 3, y - 6, "0"); p.dot(cx, y - 7, "0")
+    # голова балбала: брови, нос, усы, шлем с бронзой
+    p.shade([(20, 7 + b), (24, 2 + b), (40, 2 + b), (44, 7 + b), (45, 22 + b), (39, 29 + b), (25, 29 + b), (19, 22 + b)], "56uuv", 17, 47)
+    p.line([(20, 8 + b), (44, 8 + b)], "a", 2); p.line([(20, 7 + b), (42, 7 + b)], "c"); p.ball(32, 5 + b, 3, 3, "abcd")
+    p.line([(23, 13 + b), (30, 14 + b)], "5", 2); p.line([(41, 13 + b), (34, 14 + b)], "5", 2)
+    for x in (24, 36): p.line([(x, 16 + b), (x + 4, 16 + b)], "j", 2); p.line([(x + 1, 16 + b), (x + 3, 16 + b)], "w")
+    p.line([(32, 14 + b), (32, 21 + b)], "v", 2); p.line([(31, 21 + b), (34, 21 + b)], "5"); p.line([(25, 24 + b), (31, 23 + b)], "5"); p.line([(39, 24 + b), (33, 23 + b)], "5"); p.line([(29, 26 + b), (35, 26 + b)], "k")
+    p.line([(21, 3 + b), (25, 1 + b)], "9"); p.dot(27, 1 + b, "0"); p.dot(22, 5 + b, "8")
+    return outline(p.im)
+
 # ---------- Оружие: рисуется остриём вправо ----------
 def save(im, n): im.save(f"{OUT}/{n}.png")
 save(outline(ascii_img(["...bc.......", ".....zz.....", "......zy....", ".......zy...", "........zy..", "........zz..", "........cb..", "........cb..", "........zz..", "........zy..", ".......zy...", "......zy....", ".....zz.....", "...bc......."])), "bow")
@@ -319,6 +410,8 @@ def noise(w, h, cell, seed):
     s.putdata([rnd.randrange(256) for _ in range(s.width * s.height)])
     return s.resize((s.width * cell, s.height * cell), Image.BICUBIC).crop((0, 0, w, h)).load()
 
+sheet([stone(i) for i in range(4)] + [stone(0, 7)], "stone")
+
 # ---------- Каменный балбал и факел ----------
 p = Pen(30, 42)
 p.shade([(5, 41), (3, 24), (6, 11), (11, 3), (18, 2), (24, 9), (27, 24), (25, 41)], "56uuv", 2, 28)
@@ -328,32 +421,38 @@ for x, y in ((6, 20), (23, 34), (9, 36), (21, 7), (22, 22)): p.dot(x, y, "9"); p
 save(outline(p.im), "idol")
 p = Pen(12, 26); p.shade([(4, 8), (7, 8), (7, 25), (4, 25)], "xyz", 4, 8); p.poly([(1, 3), (10, 3), (8, 9), (3, 9)], "a"); p.line([(1, 3), (10, 3)], "c"); p.line([(3, 6), (8, 6)], "b"); p.line([(4, 16), (7, 16)], "c"); save(outline(p.im), "torch")
 
-# ---------- Земля: 680x400, арена с отступом 20 ----------
-def ground():
-    W, H, O = 680, 400, 20; im = Image.new("RGBA", (W, H), PAL["k"]); px = im.load()
-    A = (25 + O, 39 + O, 615 + O, 299 + O)
-    n1, n2, n3 = noise(W, H, 46, 3), noise(W, H, 15, 4), noise(W, H, 62, 9)
+# ---------- Земля трёх глав: 1440x900, арена 1350x780 ----------
+GROUNDS = {  # тона земли, проплешины, трава, цветы, узор диска
+    "ground_1": ("348", "xy", "09", [[".f.", "fcf", ".9."], [".o.", "ono", ".9."], [".c.", "cwc", ".9."]], "ay", 3),
+    "ground_2": ("ABC", "CD", "Dv", [[".2.", "2w2", ".2."], ["..w", ".wv", "wvu"], [".D.", "DwD", "vDv"]], "Du", 31),
+    "ground_3": ("EFG", "ex", "yz", [[".g.", "gcg", ".f."], [".f.", "fgf", ".e."], ["k.k", "xkx", ".k."]], "fe", 57),
+}
+def ground(name):
+    soil, bald, grass, flowers, ink, seed = GROUNDS[name]
+    W, H, O = 1440, 900, 20; im = Image.new("RGBA", (W, H), PAL["k"]); px = im.load()
+    A = (25 + O, 39 + O, 1375 + O, 819 + O)
+    n1, n2, n3 = noise(W, H, 46, seed), noise(W, H, 15, seed + 1), noise(W, H, 62, seed + 6)
     for y in range(A[1], A[3]):
         for x in range(A[0], A[2]):
             v = (n1[x, y] * 0.65 + n2[x, y] * 0.35) / 255 + (bay(x, y) - 0.5) * 0.09
-            c = "3" if v < 0.36 else "4" if v < 0.60 else "8"
+            c = soil[0 if v < 0.36 else 1 if v < 0.60 else 2]
             e = n3[x, y] / 255 * 0.75 + n2[x, y] / 255 * 0.25 + (bay(x, y) - 0.5) * 0.08
-            if e > 0.66: c = "x"
-            if e > 0.75: c = "y"
+            if e > 0.66: c = bald[0]
+            if e > 0.75: c = bald[1]
             px[x, y] = PAL[c]
     d = ImageDraw.Draw(im); rnd = random.Random(5)
-    # солнечный диск в центре
-    cx, cy = (A[0] + A[2]) // 2, (A[1] + A[3]) // 2
-    disc = new(W, H); dd = ImageDraw.Draw(disc)
-    for r, c, w in ((76, "a", 1), (73, "y", 2), (50, "a", 1), (47, "y", 1), (20, "a", 1)): dd.ellipse([cx - r, cy - r, cx + r, cy + r], outline=PAL[c], width=w)
-    for i in range(24):
-        a = i / 24 * math.tau; q = [(cx + math.cos(a + o) * r, cy + math.sin(a + o) * r) for o, r in ((-0.09, 71), (0.09, 71), (0, 61))]; dd.polygon(q, fill=PAL["y"])
-    for i in range(8):
-        a = i / 8 * math.tau
-        for s in (-1, 1): spiral(dd, cx + math.cos(a + s * 0.17) * 37, cy + math.sin(a + s * 0.17) * 37, 6.5, a + math.pi, s, "a")
-        dd.line([(cx + math.cos(a) * 21, cy + math.sin(a) * 21), (cx + math.cos(a) * 32, cy + math.sin(a) * 32)], fill=PAL["a"], width=1)
-    for k in (-7, 0, 7):
-        h = int(math.sqrt(19 * 19 - k * k)); dd.line([(cx + k, cy - h), (cx + k, cy + h)], fill=PAL["y"]); dd.line([(cx - h, cy + k), (cx + h, cy + k)], fill=PAL["y"])
+    # солнечные диски: большой в центре и по одному в четвертях карты
+    disc = new(W, H); dd = ImageDraw.Draw(disc); mx, my = (A[0] + A[2]) // 2, (A[1] + A[3]) // 2
+    for cx, cy in ((mx, my), (mx - 430, my - 220), (mx + 420, my + 230), (mx + 440, my - 210), (mx - 420, my + 240)):
+        for r, c, w in ((76, ink[0], 1), (73, ink[1], 2), (50, ink[0], 1), (47, ink[1], 1), (20, ink[0], 1)): dd.ellipse([cx - r, cy - r, cx + r, cy + r], outline=PAL[c], width=w)
+        for i in range(24):
+            a = i / 24 * math.tau; q = [(cx + math.cos(a + o) * r, cy + math.sin(a + o) * r) for o, r in ((-0.09, 71), (0.09, 71), (0, 61))]; dd.polygon(q, fill=PAL[ink[1]])
+        for i in range(8):
+            a = i / 8 * math.tau
+            for s in (-1, 1): spiral(dd, cx + math.cos(a + s * 0.17) * 37, cy + math.sin(a + s * 0.17) * 37, 6.5, a + math.pi, s, ink[0])
+            dd.line([(cx + math.cos(a) * 21, cy + math.sin(a) * 21), (cx + math.cos(a) * 32, cy + math.sin(a) * 32)], fill=PAL[ink[0]], width=1)
+        for k in (-7, 0, 7):
+            h = int(math.sqrt(19 * 19 - k * k)); dd.line([(cx + k, cy - h), (cx + k, cy + h)], fill=PAL[ink[1]]); dd.line([(cx - h, cy + k), (cx + h, cy + k)], fill=PAL[ink[1]])
     dp = disc.load()
     for y in range(H):
         for x in range(W):
@@ -361,15 +460,15 @@ def ground():
     def spot(m=9): return rnd.randrange(A[0] + m, A[2] - m), rnd.randrange(A[1] + m, A[3] - m)
     def stamp(rows, x, y):
         s = ascii_img(rows); im.paste(s, (x, y), s)
-    T = [["..0..", "0.0.9", "9.9.9", ".999."], [".0...", ".0.0.", "9.99.", ".99.."], ["9...9", ".9.9.", ".999."], ["....0.", ".0.0..", ".9.0.9", "9.999."]]
-    for _ in range(330):
+    T = [[l.replace("0", "t").replace("9", grass[1]).replace("t", grass[0]) for l in t] for t in (["..0..", "0.0.9", "9.9.9", ".999."], [".0...", ".0.0.", "9.99.", ".99.."], ["9...9", ".9.9.", ".999."], ["....0.", ".0.0..", ".9.0.9", "9.999."])]
+    for _ in range(1900):
         x, y = spot(); stamp(rnd.choice(T), x, y)
-    for _ in range(26): x, y = spot(); stamp(rnd.choice([[".f.", "fcf", ".9."], [".o.", "ono", ".9."], [".c.", "cwc", ".9."]]), x, y)
-    for _ in range(34):
+    for _ in range(170): x, y = spot(); stamp(rnd.choice(flowers), x, y)
+    for _ in range(200):
         x, y = spot(); r = rnd.choice([2, 2, 3, 4]); q = Pen(r * 2 + 3, r * 2 + 1); q.ball(r + 1, r, r + 0.4, r * 0.75, "56uv"); s = outline(q.im); im.paste(s, (x, y), s)
-    for _ in range(5): x, y = spot(20); stamp(["..vww..", ".vwwww.", ".vkwkw.", "..wwv..", "..vkv.."], x, y)
-    for _ in range(8): x, y = spot(20); stamp(["w.....w", "vwwwwwv", "v.....u"], x, y)
-    for _ in range(4):  # забытые стрелы и мечи
+    for _ in range(30): x, y = spot(20); stamp(["..vww..", ".vwwww.", ".vkwkw.", "..wwv..", "..vkv.."], x, y)
+    for _ in range(45): x, y = spot(20); stamp(["w.....w", "vwwwwwv", "v.....u"], x, y)
+    for _ in range(24):  # забытые стрелы и мечи
         x, y = spot(20); stamp(["...g", "..z.", ".z..", "z...", "k..."], x, y)
     # тень от стен и сами скалы с петроглифами
     for y in range(A[1], A[3]):
@@ -386,8 +485,8 @@ def ground():
     for y in range(A[1] + 6, A[3] + 4, 13):
         for sx in (A[0] - 17, A[2] - 3): rock(sx + rnd.randrange(-2, 2), y - 10, rnd.randrange(16, 20), rnd.randrange(14, 19))
     for x in range(A[0] - 14, A[2] + 8, 15): h = rnd.randrange(13, 18); rock(x + rnd.randrange(-2, 3), A[3] - 4, rnd.randrange(17, 22), h)
-    im.save(f"{OUT}/ground.png")
-ground()
+    im.convert("RGB").quantize(64, dither=0).save(f"{OUT}/{name}.png", optimize=True)
+for g in GROUNDS: ground(g)
 
 # ---------- Значки ----------
 RAMP = [("abcd", "c"), ("efgc", "g"), ("hijw", "j"), ("lmno", "n"), ("l12w", "2"), ("5uvw", "v"), ("89 0w".replace(" ", ""), "0"), ("emow", "o")]
@@ -549,6 +648,14 @@ b = new(48, 13); d = ImageDraw.Draw(b)
 for s, x in ((1, 13), (-1, 34)): spiral(d, x, 6, 5.5, math.pi / 2, s, "b")
 d.polygon([(23, 1), (28, 6), (23, 11), (18, 6)], fill=PAL["c"]); d.polygon([(23, 4), (25, 6), (23, 8), (21, 6)], fill=PAL["f"]); d.line([(0, 6), (5, 6)], fill=PAL["a"]); d.line([(41, 6), (47, 6)], fill=PAL["a"])
 save(b, "ribbon")
+
+# ---------- Добыча: золотые бляшки трёх размеров, сундук, кумыс ----------
+save(outline(ascii_img([".c.", "cdb", ".b."])), "gold_1")
+save(outline(ascii_img(["..c..", ".cdc.", "cdjdb", ".cib.", "..b.."])), "gold_2")
+save(outline(ascii_img(["..ccc..", ".cdddb.", "cdgggdb", "cdgdgcb", "cdgggcb", ".cccbb.", "..bbb.."])), "gold_3")
+save(outline(ascii_img(["...yzzzzzzzy...", "..yzcczzzccyy..", ".cccccccccccca.", ".yzzzzdddzzzyx.", ".bccccdgdcccca.", ".yzzzzdddzzzyx.", ".yzczzzczzczyx.", ".yzzzzzzzzzzyx.", ".aaaaaaaaaaaaa."])), "chest")
+p = Pen(26, 24); p.ball(12.5, 12, 12, 11, "56uuvw"); p.line([(6, 8), (11, 12), (9, 18)], "5"); p.line([(17, 5), (15, 10)], "5"); p.line([(16, 15), (20, 17)], "5"); save(outline(p.im), "boulder")
+save(outline(ascii_img(["..wwwwww..", ".zwwwwwwy.", "czzzzzzzyc", ".zfzfzfzy.", "..zzzzyy..", "...aaaa..."])), "kumis")
 
 # ---------- Мелочи: малый огонь, переключатели, курсор, иконка игры ----------
 save(fire(10, 15), "fire_small")

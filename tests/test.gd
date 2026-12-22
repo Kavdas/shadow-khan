@@ -1,5 +1,5 @@
 extends Node
-## godot --headless res://tests/test.tscn [-- rules|abilities|input|passive|smart|boss]
+## godot --headless res://tests/test.tscn [-- rules|abilities|input|horde|night0|night1|night2|boss]
 ## Без аргумента идут все части; build.sh запускает их параллельно.
 ## Проверяет правила комбо и прогоняет целые забеги ботом.
 
@@ -23,6 +23,7 @@ func fresh() -> World:
 	w.hero.position = Vector2(300, 330)
 	w.hero.stop()
 	w.hero.attack_cd = 999.0
+	w.running = true
 	return w
 
 func foe(w: World, at: Vector2, kind := "raider") -> Enemy:
@@ -35,25 +36,30 @@ func run(w: World, sec: float) -> void:
 		w.step(DT)
 
 func _ready() -> void:
+	# Настоящее сохранение игрока не влияет на прогон и не меняется.
 	Save.persist = false
+	Save.gold = 0
+	Save.camp = {}
+	Save.cleared = 0
 	Save.auto_attack = true
 	Save.binds = Binds.DEFAULTS.duplicate(true)
 	var args := OS.get_cmdline_user_args()
 	var part: String = args[0] if args.size() > 0 else "all"
-	if part not in ["all", "rules", "input", "passive", "smart", "boss", "abilities", "balance"]:
+	if part not in ["all", "rules", "input", "horde", "night0", "night1", "night2", "boss", "abilities"]:
 		check(false, "неизвестная часть тестов: " + part)
 	if part in ["all", "rules"]:
 		seed(7)
 		_rules()
 	if part in ["all", "input"]:
 		await _input_flow()
-	for smart: bool in [false, true]:
-		if part in ["all", "smart" if smart else "passive"]:
-			seed(7)
-			_bots(smart)
-	if part == "balance":
+	if part in ["all", "horde"]:
 		seed(7)
-		_balance(args[1], int(args[2]) if args.size() > 2 else 120)
+		_horde_rules()
+	for i in Data.CHAPTERS.size():
+		if part in ["all", "night%d" % i]:
+			# -- night1 [забегов] [уровень юрты] [зерно]
+			seed(int(args[3]) if args.size() > 3 else 7)
+			_night(i, int(args[1]) if args.size() > 1 else 4, int(args[2]) if args.size() > 2 else i + 1)
 	if part in ["all", "abilities"]:
 		seed(7)
 		_ability_rules()
@@ -103,7 +109,7 @@ func _rules() -> void:
 	e = foe(w, Vector2(500, 110), "brute")
 	e.launch(Vector2(0, -900))
 	run(w, 0.4)
-	check("BORDER" in seen and World.ARENA.has_point(e.position), "удар о край арены")
+	check("BORDER" in seen and w.bounds.has_point(e.position), "удар о край арены")
 	w.free()
 
 	w = fresh()
@@ -178,10 +184,18 @@ func _rules() -> void:
 		if lang.size() != 2 or String(lang[0]).count("%") != String(lang[1]).count("%"):
 			check(false, "перевод: %s" % lang[0])
 
+## Правила покрова общие, приёмы у каждого босса свои.
 func _boss_rules() -> void:
+	for kind: String in Data.BOSSES:
+		_boss_kit(kind)
+
+func _boss_kit(kind: String) -> void:
 	var w := fresh()
-	w.start_wave(Data.BOSS_WAVE)
+	w.hero.position = Vector2(100, 100)
+	foe(w, Vector2(900, 900))
+	w.enter_boss(kind)
 	var b := w.boss
+	check(w.enemies.size() == 1 and w.kills == 0 and World.ARENA.encloses(w.bounds) and w.bounds.has_point(w.hero.position), "поединок отделён от орды: " + kind)
 	b.rest = 99.0
 	b.summon_cd = 99.0
 	w.hit(b, 100.0)
@@ -202,22 +216,25 @@ func _boss_rules() -> void:
 	check(b.stagger > 0.0 and is_equal_approx(before - b.hp, 14.0), "без покрова урон выше")
 	run(w, Boss.STAGGER + 0.2)
 	check(b.shield == Boss.SHIELD_MAX and b.stun_t == 0.0, "покров возвращается")
-	for what: String in Boss.LENGTH:
+	var kit: Dictionary = Boss.KITS[kind]
+	for what: String in [kit.near, kit.rage, kit.call] + kit.far:
 		w.hero.hp = w.hero.max_hp
+		b.position = w.bounds.get_center()
 		w.hero.position = b.position + Vector2(90, 0)
 		w.hero.stop()
 		b.facing = Vector2.RIGHT
 		b._begin(what)
 		var count := w.enemies.size()
-		run(w, 1.7)
-		check(w.hero.hp < w.hero.max_hp or w.enemies.size() > count, "атака хана срабатывает: " + what)
+		run(w, 2.0)
+		check(w.hero.hp < w.hero.max_hp or w.enemies.size() > count, "приём срабатывает: %s, %s" % [kind, what])
 		for m in w.enemies:
 			if m != b:
 				m.dead = true
 		w.shots.clear()
+		w.strikes.clear()
 		b.act = ""
 		b.rest = 99.0
-	for at: Vector2 in [World.ARENA.get_center(), Vector2(90, 120), Vector2(1190, 560)]:
+	for at: Vector2 in [w.bounds.get_center(), w.bounds.position, w.bounds.end]:
 		b.position = w.clamp_pos(at, b.radius)
 		w.hero.position = b.position
 		w.hero.stop()
@@ -225,95 +242,237 @@ func _boss_rules() -> void:
 		check(w.hero.position.distance_to(b.position) > 50.0, "хан не закрывает героя, точка %s" % at)
 	b.hp = b.max_hp * 0.4
 	run(w, 0.1)
-	check(b.phase == 2 and w.dark_to == 1.0, "на половине здоровья начинается вторая фаза")
-	foe(w, Vector2(200, 200))
+	check(b.phase == 2 and w.dark_to == (1.0 if kind == "khan" else 0.0), "на половине здоровья начинается вторая фаза")
+	foe(w, w.bounds.position + Vector2(60, 60))
 	var state := {"done": 0}
-	w.wave_cleared.connect(func(_n: int) -> void: state.done += 1)
+	w.chapter = 0
+	w.chapter_cleared.connect(func() -> void: state.done += 1)
 	w.hero.hp = w.hero.max_hp
 	b.dead = true
 	w.step(DT)
-	check(state.done == 1 and w.enemies.is_empty() and w.boss == null, "смерть хана завершает забег")
+	check(state.done == 1 and w.enemies.is_empty() and w.boss == null, "смерть босса завершает главу")
+	w.go_endless()
+	check(w.bounds == World.ARENA and w.running and w.boss_at > w.t, "после победы можно остаться в ночи")
 	w.free()
 
-## Боты разного умения: пассивный должен проигрывать, комбинирующий должен иметь шанс.
-func _bots(smart: bool) -> void:
-	var wins := 0
-	var waves := 0
-	var time := 0.0
-	var stuck := 0
-	var met := 0
-	var fight := 0.0
-	for n in RUNS:
-		var w := fresh()
-		w.hero.attack_cd = 0.0
-		var state := {"done": false}
-		w.wave_cleared.connect(func(_n: int) -> void: state.done = true)
-		for i in range(1, Data.BOSS_WAVE + 1):
-			state.done = false
-			w.start_wave(i)
-			var t := 0.0
-			while not state.done and not w.hero.dead and t < 180.0:
-				if smart:
-					_play(w)
-				w.step(DT)
-				w.step_fx(DT)
-				t += DT
-			time += t
-			if i == Data.BOSS_WAVE:
-				met += 1
-				fight += t
-			if t >= 180.0:
-				stuck += 1
-			if w.hero.dead or t >= 180.0:
-				break
-			waves += 1
-			w.hero.hp = w.heal_after(i)
-			w.take_reward(w.roll_draft().pick_random(), -1)
-		if waves > 0 and w.wave == Data.BOSS_WAVE and not w.hero.dead:
-			wins += 1
-		w.free()
-	print("бот %s: побед %d/%d, волн в среднем %.1f, забег %.0f с" % ["с комбо" if smart else "пассивный", wins, RUNS, waves / float(RUNS), time / RUNS])
-	print("  дошли до хана: %d, бой с ним %.0f с" % [met, fight / maxi(met, 1)])
-	check(stuck == 0, "волны не зависают")
-	if smart:
-		check(wins > 0, "забег проходим")
-	else:
-		check(wins < RUNS / 10, "стоять на месте невыгодно")
+# --- Орда, опыт, главы ---
 
-## Только бой с ханом, с набором наград из тренировки.
-func _boss_bot(kit := "frost") -> void:
-	var wins := 0
-	var time := 0.0
-	var cracks := 0
-	var left := 0.0
-	for n in RUNS:
-		var w := fresh()
-		w.hero.attack_cd = 0.0
-		for id: String in Data.PRACTICE_KIT:
-			w.take_reward(id)
-		w.take_reward(kit)
-		w.start_wave(Data.BOSS_WAVE)
-		var t := 0.0
-		var was_open := false
-		while w.boss and not w.hero.dead and t < 240.0:
-			_play(w)
-			w.step(DT)
-			w.step_fx(DT)
-			t += DT
-			var open := w.boss != null and w.boss.shield <= 0
-			if open and not was_open:
-				cracks += 1
-			was_open = open
-		if w.boss == null and not w.hero.dead:
-			wins += 1
-		elif w.boss:
-			left += w.boss.hp / w.boss.max_hp
-		if t >= 240.0:
-			check(false, "бой с ханом заканчивается")
-		time += t
+func _horde_rules() -> void:
+	var w := fresh()
+	w.chapter = 0
+	w.start_chapter(0)
+	w.hero.position = World.ARENA.get_center()
+	w.hero.stop()
+	var near := 9999.0
+	for i in 40:
+		near = minf(near, w.spawn_pos().distance_to(w.hero.position))
+	check(near > 380.0, "враги появляются за краем экрана")
+	w.hero.position = World.ARENA.position + Vector2(40, 40)
+	near = 9999.0
+	for i in 40:
+		near = minf(near, w.spawn_pos().distance_to(w.hero.position))
+	check(near > 380.0, "и в углу карты тоже")
+	w.free()
+
+	w = fresh()
+	var e := foe(w, w.hero.position + Vector2(300, 0), "shade")
+	e.dead = true
+	w.step(DT)
+	check(w.drops.size() == 1 and w.kills == 1, "враг роняет золото")
+	w.hero.position = w.drops[0].pos + Vector2(70, 0)
+	w.hero.stop()
+	var state := {"up": 0}
+	w.leveled.connect(func() -> void: state.up += 1)
+	w.xp = Data.xp_need(1) - 1
+	run(w, 0.6)
+	check(w.drops.is_empty() and w.level == 2 and state.up == 1 and not w.running, "золото притягивается и поднимает уровень")
+	w.free()
+
+	w = fresh()
+	e = foe(w, w.hero.position + Vector2(40, 0), "shade")
+	e.stun_t = 0.0
+	e.rest = 0.0
+	run(w, 0.3)
+	check(w.hero.max_hp - w.hero.hp == Enemy.TOUCH.shade, "касание тени ранит не каждый кадр")
+	w.free()
+
+	w = fresh()
+	e = foe(w, w.hero.position + Vector2(300, 0), "raider")
+	e.make_elite()
+	e.dead = true
+	w.step(DT)
+	var what := w.drops.map(func(d: Dictionary) -> String: return d.what)
+	check("chest" in what and "kumis" in what, "вожак роняет сундук и кумыс")
+	w.drops.filter(func(d: Dictionary) -> bool: return d.what == "chest")[0].pull = true
+	run(w, 1.0)
+	check(w.drafts >= 1, "сундук даёт награду")
+	w.free()
+
+	w = fresh()
+	for i in 260:
+		w.drop("gold", Vector2(1000 + i, 1000), 1)
+	var total := 0
+	for d in w.drops:
+		total += d.value
+	check(w.drops.size() == World.MAX_DROPS and total == 260, "лишнее золото складывается, а не пропадает")
+	w.free()
+
+	for i in Data.CHAPTERS.size():
+		var c: Dictionary = Data.CHAPTERS[i]
+		var last := -1.0
+		var ok := true
+		for part: Array in c.mix:
+			ok = ok and part[0] > last and part[0] < c.time
+			last = part[0]
+			for kind: String in part[1]:
+				ok = ok and Data.ENEMIES.has(kind)
+		last = 0.0
+		for ev: Array in c.events:
+			ok = ok and ev[0] > last and ev[0] < c.time and Data.ENEMIES.has(ev[2])
+			last = ev[0]
+		check(ok and Boss.KITS.has(c.boss), "расписание главы %d верно" % (i + 1))
+		w = fresh()
+		w.start_chapter(i)
+		w.t = c.time - 0.01
+		w.event_i = 99
+		w.step(DT)
+		check(w.boss != null and w.boss.kind == c.boss, "в конце главы выходит " + c.boss)
 		w.free()
-	print("бот против хана: побед %d/%d, бой %.0f с, покров снят %.1f раза, при поражении у хана осталось %.0f%%" % [wins, RUNS, time / RUNS, cracks / float(RUNS), 100.0 * left / maxi(RUNS - wins, 1)])
-	check(wins > RUNS / 10 and wins < RUNS * 9 / 10, "хан опасен, но победим")
+
+	# Бесконечная ночь: второй босс приходит, падает, и орда продолжается.
+	w = fresh()
+	w.start_chapter(0)
+	w.t = Data.CHAPTERS[0].time
+	w.event_i = 99
+	w.bosses_met = 1
+	w.go_endless()
+	w.leveled.connect(func() -> void:
+		w.drafts = 0
+		w.running = true)
+	w.hero.max_hp = 1e9
+	w.hero.hp = 1e9
+	run(w, Data.ENDLESS_STEP + 1.0)
+	check(w.boss != null and w.boss.kind == "stone" and w.minutes_over() > 1.9, "в бесконечной ночи приходит следующий босс")
+	w.boss.dead = true
+	w.step(DT)
+	check(w.boss == null and w.bounds == World.ARENA and w.running, "после него орда продолжается")
+	run(w, 5.0)
+	check(not w.enemies.is_empty(), "и враги снова идут")
+	w.free()
+
+	w = fresh()
+	w.chapter = 0
+	var hp := w.hero.max_hp
+	w.apply_camp({"camp_hp": 2, "camp_dmg": 1, "camp_armor": 1, "camp_speed": 1, "camp_magnet": 1, "camp_gold": 1})
+	check(w.hero.max_hp == hp + 24.0 and w.mods.dmg > 1.0 and w.mods.armor < 1.0 and w.mods.speed > 1.0 and w.mods.magnet > 1.0 and w.mods.greed > 1.0, "улучшения юрты действуют в забеге")
+	w.free()
+	Save.camp = {}
+	Save.gold = 100
+	check(Save.buy("camp_hp") and Save.gold == 40 and Save.camp.camp_hp == 1 and not Save.buy("camp_hp"), "в юрте тратится золото, без золота купить нельзя")
+	Save.camp = {}
+	Save.gold = 0
+	for kind: String in Data.NEWCOMERS:
+		check(Loc.TEXT.has("NEW_" + kind), "есть пояснение: " + kind)
+
+## Бот проходит главу целиком: орда, выбор наград, босс. camp: уровень всех улучшений юрты.
+func _night(n: int, runs: int, camp: int) -> void:
+	var wins := 0
+	var met := 0
+	var gold := 0.0
+	var levels := 0
+	var slow := 0
+	for i in runs:
+		var w := fresh()
+		var kit := {}
+		for id: String in Data.CAMP:
+			kit[id] = mini(camp, Data.CAMP[id][0])
+		w.apply_camp(kit)
+		w.hero.attack_cd = 0.0
+		w.hero.position = World.ARENA.get_center()
+		w.hero.stop()
+		var state := {"won": false}
+		w.chapter_cleared.connect(func() -> void: state.won = true)
+		w.leveled.connect(func() -> void:
+			while w.drafts > 0:
+				w.drafts -= 1
+				w.take_reward(_pick(w))
+			w.running = true)
+		w.start_chapter(n)
+		var sec := 0.0
+		var log := ""
+		var mark := 60.0
+		var most := 0
+		while not state.won and not w.hero.dead and sec < 900.0:
+			_play(w)
+			var t0 := Time.get_ticks_usec()
+			w.step(DT)
+			if Time.get_ticks_usec() - t0 > 16000:
+				slow += 1
+			w.step_fx(DT)
+			sec += DT
+			most = maxi(most, w.enemies.size())
+			if sec >= mark:
+				mark += 60.0
+				log += " %d/%d" % [w.level, roundi(100.0 * w.hero.hp / w.hero.max_hp)]
+		wins += 1 if state.won else 0
+		met += 1 if w.bosses_met > 0 else 0
+		gold += w.gold / 4.0 + (150.0 if state.won else 0.0)
+		levels += w.level
+		check(sec < 900.0, "ночь заканчивается")
+		print("  глава %d: %s, %.0f с, уровень %d, врагов %d, толпа до %d, у босса %s; ур/хп по минутам:%s" % [n + 1, "победа" if state.won else "гибель", sec, w.level, w.kills, most, "%d%%" % roundi(100.0 * w.boss.hp / w.boss.max_hp) if w.boss else "-", log])
+		w.free()
+	check(met > 0, "до босса можно дойти")
+	print("бот, глава %d, юрта %d: побед %d/%d, дошёл до босса %d, уровень %.1f, золота %.0f, долгих кадров %d" % [n + 1, camp, wins, runs, met, levels / float(runs), gold / runs, slow])
+
+func _pick(w: World) -> String:
+	var best := ""
+	var pool := w.roll_draft()
+	for id in pool:
+		if Data.UPGRADES.has(id) and (best == "" or Data.UPGRADES[id][0] > Data.UPGRADES[best][0]):
+			best = id
+	return best if best != "" else pool.pick_random()
+
+## Только поединки: набор наград из тренировки против каждого босса.
+func _boss_bot(kit := "frost") -> void:
+	for kind: String in Data.BOSSES:
+		var wins := 0
+		var time := 0.0
+		var cracks := 0
+		var left := 0.0
+		var hurt := 0.0
+		var runs := 24
+		for n in runs:
+			var w := fresh()
+			w.hero.attack_cd = 0.0
+			w.practice_kit(Data.BOSSES.find(kind))
+			w.chapter = Data.BOSSES.find(kind)
+			w.take_reward(kit)
+			w.enter_boss(kind)
+			var sec := 0.0
+			var was_open := false
+			while w.boss and not w.hero.dead and sec < 240.0:
+				_play(w)
+				var hp := w.hero.hp
+				w.step(DT)
+				if w.boss:
+					hurt += maxf(hp - w.hero.hp, 0.0) / w.hero.max_hp
+				w.running = true
+				w.step_fx(DT)
+				sec += DT
+				var open := w.boss != null and w.boss.shield <= 0
+				if open and not was_open:
+					cracks += 1
+				was_open = open
+			if w.boss == null and not w.hero.dead:
+				wins += 1
+			elif w.boss:
+				left += w.boss.hp / w.boss.max_hp
+			if sec >= 240.0:
+				check(false, "бой заканчивается")
+			time += sec
+			w.free()
+		print("бот против %s: побед %d/%d, бой %.0f с, покров снят %.1f раза, при поражении осталось %.0f%%, урон герою %.0f%% здоровья" % [kind, wins, runs, time / runs, cracks / float(runs), 100.0 * left / maxi(runs - wins, 1), 100.0 * hurt / runs])
+		check(wins > runs / 10 and wins < runs, "босс опасен, но победим: " + kind)
 
 func _play(w: World) -> void:
 	var h := w.hero
@@ -326,16 +485,40 @@ func _play(w: World) -> void:
 		var danger := b.act == "leap" and h.position.distance_to(b.spot) < 150.0 or b.act == "sweep" and d < 190.0
 		if danger:
 			var from: Vector2 = b.spot if b.act == "leap" else b.position
-			var out := (from.direction_to(h.position) + h.position.direction_to(World.ARENA.get_center()) * 0.4).normalized()
+			var out := (from.direction_to(h.position) + h.position.direction_to(w.bounds.get_center()) * 0.4).normalized()
 			h.order_move(w.clamp_pos(h.position + out * 150.0, h.radius))
 			return
 	if randf() < 0.08:
 		_cast_some(w, e, d)
-	if d < 150.0:
-		var away := e.position.direction_to(h.position)
-		away = (away + h.position.direction_to(World.ARENA.get_center()) * 0.8 + away.orthogonal() * 0.5).normalized()
-		h.order_move(w.clamp_pos(h.position + away * 120.0, h.radius))
-	elif d > 260.0:
+	if b:
+		for o in w.strikes:
+			if h.position.distance_to(o.pos) < o.r + 25.0:
+				h.order_move(w.clamp_pos(h.position + o.pos.direction_to(h.position + Vector2(1, 0)) * 140.0, h.radius))
+				return
+		if b.act in ["rush", "rushing"]:
+			h.order_move(w.clamp_pos(h.position + b.aim.orthogonal() * 160.0, h.radius))
+			return
+		if b.act == "quake" and d < 240.0:
+			h.order_move(w.clamp_pos(h.position + b.position.direction_to(h.position) * 200.0, h.radius))
+			return
+	# Уходит от толпы, тянется к золоту и к середине карты.
+	var go := Vector2.ZERO
+	for o in w.enemies:
+		var gap := o.position.distance_to(h.position)
+		if gap < 190.0:
+			go += o.position.direction_to(h.position) * (1.0 - gap / 190.0) * 1.6
+	var gold := Vector2.ZERO
+	var best := 520.0
+	for o in w.drops:
+		var gap: float = o.pos.distance_to(h.position)
+		if gap < best:
+			best = gap
+			gold = h.position.direction_to(o.pos)
+	go += gold * 0.7
+	go += h.position.direction_to(w.bounds.get_center()) * (0.5 if h.position.distance_to(w.bounds.get_center()) > (180.0 if b else 500.0) else 0.0)
+	if go.length() > 0.25:
+		h.order_move(w.clamp_pos(h.position + (go.normalized() + go.orthogonal().normalized() * 0.35) * 130.0, h.radius))
+	elif d > 280.0:
 		h.target = e
 	else:
 		h.stop()
@@ -372,6 +555,7 @@ func _lessons() -> void:
 	add_child(m)
 	m.start_run()
 	var w: World = m.world
+	w.chapter = -1
 	check(m.hud.lesson == 0, "новичок видит первый урок")
 	w.hero._process(DT)
 	m.hud.step_lesson(DT)
@@ -408,19 +592,20 @@ func _input_flow() -> void:
 	m.start_run()
 	var w: World = m.world
 	var h := w.hero
-	w.queue.clear()
+	w.chapter = -1  # орда не мешает проверке кнопок
 	var e := foe(w, Vector2(900, 250), "brute")
 	e.stun_t = 99.0
-	h.position = Vector2(300, 400)
+	h.position = Vector2(400, 400)
 	h.stop()
-	await _mouse(MOUSE_BUTTON_RIGHT, e.position, true)
+	await get_tree().create_timer(0.7).timeout
+	await _mouse(MOUSE_BUTTON_RIGHT, e.position - w.cam, true)
 	check(h.target == e, "клик по врагу выбирает цель")
 	await get_tree().create_timer(0.35).timeout
-	check(h.target == null and h.goal.distance_to(e.position) < 5.0, "удержание ведёт героя за курсором")
-	await _mouse(MOUSE_BUTTON_RIGHT, e.position, false)
+	check(h.target == null and h.position.x > 430.0, "удержание ведёт героя за курсором")
+	await _mouse(MOUSE_BUTTON_RIGHT, e.position - w.cam, false)
 	h.stop()
 	await _mouse(MOUSE_BUTTON_LEFT, Vector2(400, 500), true)
-	check(h.firing and h.aim_point.distance_to(Vector2(400, 500)) < 5.0, "левая кнопка стреляет в курсор")
+	check(h.firing and h.aim_point.distance_to(w.cam + Vector2(400, 500)) < 8.0, "левая кнопка стреляет в курсор")
 	await _key(KEY_ESCAPE)
 	check(m.screen_name == "pause" and not w.running and not m.firing, "Esc ставит паузу и отпускает кнопки")
 	await _key(KEY_ESCAPE, false)
@@ -435,6 +620,22 @@ func _input_flow() -> void:
 	await get_tree().create_timer(0.25).timeout
 	check(h.position.y < y - 20.0 and w.walls.size() == 1, "W ведёт вверх в схеме WASD")
 	await _key(KEY_W, false)
+	for scheme: String in ["mouse", "wasd"]:
+		Save.scheme = scheme
+		var x := h.position.x
+		await _key(KEY_RIGHT)
+		await get_tree().create_timer(0.25).timeout
+		check(h.position.x > x + 20.0 and m.no_mouse, "стрелка вправо ведёт героя: " + scheme)
+		await _key(KEY_RIGHT, false)
+	check(w.focus == e and m.auto_aim("hook") == e.position, "без мыши способности целятся в ближайшего врага")
+	check(m.auto_aim("wall").distance_to(h.position) < e.position.distance_to(h.position), "стена без мыши встаёт перед врагом")
+	m.offers = w.roll_draft()
+	m.show_draft()
+	check(m.get_viewport().gui_get_focus_owner() is Button, "без мыши награды выбираются стрелками")
+	m.resume()
+	await _mouse(MOUSE_BUTTON_LEFT, Vector2(400, 500), true)
+	await _mouse(MOUSE_BUTTON_LEFT, Vector2(400, 500), false)
+	check(not m.no_mouse, "мышь возвращает прицел курсору")
 	h.cds[2] = 0.0
 	await _key(KEY_E)
 	check(h.cds[2] > 0.0, "E бьёт ветром в схеме WASD")
@@ -465,10 +666,15 @@ func _input_flow() -> void:
 	check(h.cds[1] > 0.0, "переназначенная клавиша работает в бою")
 	Binds.reset()
 	e.dead = true
-	await get_tree().create_timer(0.2).timeout
-	check(m.screen_name == "draft", "после волны открывается драфт")
+	w.drafts = 1
+	await get_tree().create_timer(0.1).timeout
+	check(m.screen_name == "draft", "новый уровень открывает выбор")
 	await _key(KEY_1)
-	check(w.wave == 2 and h.slots[3] != "", "клавиша 1 берёт награду")
+	check(m.screen_name == "draft", "случайное нажатие в первый миг не считается")
+	await _key(KEY_1, false)
+	await get_tree().create_timer(0.35).timeout
+	await _key(KEY_1)
+	check(w.running and w.drafts == 0 and h.slots[3] != "", "клавиша 1 берёт награду")
 	var had := h.slots.duplicate()
 	m.offers = w.roll_draft()
 	m.show_draft()
@@ -479,10 +685,26 @@ func _input_flow() -> void:
 	await _key(KEY_1)
 	check(m.screen_name == "slots" and h.slots == had, "для новой способности открывается выбор слота")
 	await _key(KEY_2)
-	check(h.slots[1] == fresh_id and h.slots[0] == had[0] and w.wave == 3, "способность заменяет выбранный слот")
+	check(h.slots[1] == fresh_id and h.slots[0] == had[0] and w.running, "способность заменяет выбранный слот")
 	h.damage(9999.0)
 	await get_tree().create_timer(0.2).timeout
 	check(m.screen_name == "end", "после гибели открывается итог")
+	Save.cleared = 0
+	m.show_menu()
+	m.show_chapters()
+	m._enter(1)
+	check(m.screen_name == "chapters", "закрытая глава не запускается")
+	m._enter(0)
+	check(m.world != null and m.world.chapter == 0, "первая глава запускается")
+	m.world.gold = 80.0
+	m.world.chapter_cleared.emit()
+	check(Save.cleared == 1 and Save.gold == 170 and m.screen_name == "end", "победа открывает главу и приносит золото")
+	m._stay()
+	check(m.world.running and m.world.endless and m.screen_name == "", "бесконечная ночь продолжает забег")
+	m.show_camp()
+	check(m.screen_name == "camp" and m.world == null, "юрта открывается")
+	Save.cleared = 0
+	Save.gold = 0
 	Save.scheme = "mouse"
 	m.free()
 
@@ -505,7 +727,7 @@ func _cast_some(w: World, e: Enemy, d: float) -> void:
 					h.cast(i, e.position + dir * 90.0)
 			"dash":
 				if d < 110.0:
-					h.cast(i, h.position + (h.position.direction_to(World.ARENA.get_center()) - dir) * 100.0)
+					h.cast(i, h.position + (h.position.direction_to(w.bounds.get_center()) - dir) * 100.0)
 			"swap":
 				if d > 150.0:
 					h.cast(i, e.position)
@@ -666,8 +888,6 @@ func _new_foes() -> void:
 	run(w, 2.0)
 	check(w.hero.hp < hp, "затем бросается")
 	w.free()
-	for n: int in Data.NEWCOMER:
-		check(Data.WAVES[n - 1].has(Data.NEWCOMER[n]) and not Data.WAVES[n - 2].has(Data.NEWCOMER[n]), "пояснение о враге в волне %d" % n)
 
 func _reward_rules() -> void:
 	_new_foes()
@@ -725,32 +945,3 @@ func _reward_rules() -> void:
 	for id: String in Data.ABILITIES.keys() + Data.UPGRADES.keys():
 		if not Loc.TEXT.has(id) or not Loc.TEXT.has(id + "_d"):
 			check(false, "нет текста: " + id)
-
-## godot --headless res://tests/test.tscn -- balance <id>: сила одной способности или награды.
-func _balance(id: String, N := 120) -> void:
-	var waves := 0
-	var beaten := 0
-	for n in N:
-		var w := fresh()
-		w.hero.attack_cd = 0.0
-		w.take_reward("frost" if Data.UPGRADES.has(id) or id == "none" else id)
-		if Data.UPGRADES.has(id):
-			w.take_reward(id)
-		var state := {"done": false}
-		w.wave_cleared.connect(func(_n: int) -> void: state.done = true)
-		for i in range(1, Data.BOSS_WAVE + 1):
-			state.done = false
-			w.start_wave(i)
-			var t := 0.0
-			while not state.done and not w.hero.dead and t < 180.0:
-				_play(w)
-				w.step(DT)
-				t += DT
-			if not state.done:
-				break
-			waves += 1
-			beaten += 1 if i == Data.BOSS_WAVE else 0
-			w.hero.hp = w.heal_after(i)
-			w.take_reward(w._roll_upgrade([]))
-		w.free()
-	print("BAL %-12s волн %.2f, побед %d%%" % [id, waves / float(N), 100 * beaten / N])

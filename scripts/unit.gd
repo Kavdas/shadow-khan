@@ -58,6 +58,7 @@ func _ready() -> void:
 	last_pos = position
 
 func _process(_d: float) -> void:
+	visible = world == null or world.seen_by_cam(position, 140.0)
 	var moved := position.distance_to(last_pos)
 	gait += moved
 	walk_t = 0.12 if moved > 0.2 else maxf(walk_t - _d, 0.0)

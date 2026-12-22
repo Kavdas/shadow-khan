@@ -9,7 +9,7 @@
 |---|---|
 | Title | `Shadow Khan` |
 | Project URL | `shadow-khan` |
-| Short description | `Hook enemies through fire, chain ability combos and face the Khan. A pixel action roguelite.` |
+| Short description | `Survive the shadow horde, hook enemies through fire and chain ability combos. A pixel horde survival roguelite.` |
 | Classification | Games |
 | Kind of project | HTML |
 | Release status | Prototype |
@@ -20,10 +20,10 @@
 | Fullscreen button | включить |
 | Mobile friendly | не включать: на телефоне играть нельзя |
 | Genre | Action |
-| Tags | `roguelite`, `pixel-art`, `top-down`, `boss-battle`, `singleplayer`, `fantasy`, `2d` (бери варианты, которые подсказывает сайт) |
+| Tags | `roguelite`, `survivor-like`, `pixel-art`, `top-down`, `boss-battle`, `singleplayer`, `fantasy`, `2d` (бери варианты, которые подсказывает сайт) |
 | AI disclosure | Yes. Отметить графику, музыку и звук, текст и код |
 | Cover image | `itch/cover_en.png` |
-| Screenshots | `itch/gameplay.gif` первым, затем `en_2_fire.png`, `en_5_khan.png`, `en_4_rewards.png`, `en_6_foes.png`, `en_3_storm.png`, `en_1_menu.png` |
+| Screenshots | `itch/gameplay.gif` первым, затем `en_7_horde.png`, `en_9_wolf.png`, `en_9_warden.png`, `en_5_khan.png`, `en_6_foes.png`, `en_3_storm.png`, `en_4_rewards.png`, `en_8_chapters.png` |
 | Community | Comments: здесь игроки оставят отзывы |
 | Visibility | сначала Draft |
 
@@ -46,22 +46,22 @@
 
 > **Your hook drags an enemy through a wall of fire. He burns. You throw him into his friends. Now they all burn.**
 >
-> Shadow Khan is a short action roguelite about combining abilities. Survive six waves on a night steppe, build your own set of four abilities and break the shroud of the Khan himself.
+> Shadow Khan is a horde survival roguelite where you actively cast your abilities and combine them. Hold out through the night, gather gold, level up and break the shroud of the boss waiting at the end.
 >
+> - 3 chapters, each with its own land, horde and boss: a giant wolf, a stone warden and the Shadow Khan
 > - 12 abilities that change each other: fire storms, burning arrow rain, ice explosions
-> - 21 rewards of three rarities
-> - Wolves that circle, imps full of gunpowder, shield bearers and healing shamans
-> - A boss you can only hurt properly after a combo
-> - Mouse or WASD controls, every ability key can be changed
+> - 22 rewards of three rarities and 7 permanent upgrades in your yurt
+> - Endless night after a victory
+> - Mouse, WASD or arrow keys. On arrows the abilities aim themselves, so you can play with no mouse at all
 > - English and Russian
 >
 > **Controls**
-> Right mouse button: run. Left mouse button: aimed shot. Q W E R: abilities. Prefer WASD? Switch it in Settings.
+> Right mouse button or arrows: run. Left mouse button: aimed shot. Q W E R: abilities. Prefer WASD? Switch it in Settings.
 >
-> **This is an early prototype.** Desktop browser with a mouse recommended.
+> **This is an early prototype.** Desktop browser with a keyboard recommended.
 >
 > **I would love to hear from you in the comments:**
-> 1. Which wave did you reach?
+> 1. Which chapter did you reach, and what killed you?
 > 2. Which ability was your favourite, and which one did you never pick?
 > 3. Did you want to start another run? Why, or why not?
 >
@@ -73,15 +73,15 @@
 
 > **Крюк тащит врага сквозь огненную стену. Он горит. Ты швыряешь его в толпу. Теперь горят все.**
 >
-> «Хан Теней» это короткий экшен-roguelite о сочетании способностей. Переживи шесть волн в ночной степи, собери свой набор из четырёх способностей и сорви покров тьмы с самого хана.
+> «Хан Теней» это выживание в орде, где способности применяешь ты сам и складываешь их в комбо. Продержись ночь, собирай золото, расти в уровне и сорви покров с босса.
 >
+> - 3 главы со своей землёй, ордой и боссом: огромный волк, каменный страж и сам Хан Теней
 > - 12 способностей, которые меняют друг друга
-> - 21 награда трёх редкостей
-> - Волки, шайтаны с порохом, щитоносцы и шаманы
-> - Босс, которого не победить без комбо
-> - Управление мышью или WASD, клавиши способностей можно менять
+> - 22 награды трёх редкостей и 7 постоянных улучшений в юрте
+> - Бесконечная ночь после победы
+> - Мышь, WASD или стрелки: на стрелках способности целятся сами, мышь не нужна
 >
-> **Напиши в комментариях:** до какой волны дошёл, какая способность любимая, а какую ни разу не взял, и захотелось ли сыграть ещё раз.
+> **Напиши в комментариях:** до какой главы дошёл, какая способность любимая, а какую ни разу не взял, и захотелось ли сыграть ещё раз.
 >
 > **Об ИИ:** код, графика, музыка, звуки и тексты прототипа сделаны с помощью генеративного ИИ. Идеи, проверка в игре и решения мои.
 
@@ -92,7 +92,7 @@
 ## На что смотреть
 
 - Начал ли человек второй забег сам. Это важнее любых похвал.
-- На какой волне бросают. Если на первой, непонятно управление; если на 3–4, слишком сложно.
+- На какой минуте бросают. Если на первой, непонятно управление; если в конце главы, слишком сложно.
 - Какие способности не берут никогда.
 
 ## Правила itch.io, которые нас касаются

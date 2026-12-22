@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://diika8dsav43i"
-path="res://.godot/imported/ground.png-77eedf8c56542cfd8dbbf4f34cb28f45.ctex"
+uid="uid://dsgmf5owo63e7"
+path="res://.godot/imported/boulder.png-b7fec991ddc2975331317f459edced8c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ground.png"
-dest_files=["res://.godot/imported/ground.png-77eedf8c56542cfd8dbbf4f34cb28f45.ctex"]
+source_file="res://art/boulder.png"
+dest_files=["res://.godot/imported/boulder.png-b7fec991ddc2975331317f459edced8c.ctex"]
 
 [params]
 

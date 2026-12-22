@@ -4,6 +4,8 @@ extends Node
 var dir := ""
 var m: Node
 var n := 0
+## Сцены стоят в середине карты, подальше от края.
+const O := Vector2(1000, 520)
 
 func snap(id: String) -> void:
 	await RenderingServer.frame_post_draw
@@ -25,22 +27,23 @@ func film(sec: float) -> void:
 		n += 1
 
 func scene(foes: Array, at: Vector2) -> World:
-	m.start_run()
+	m.start_run(0)
 	m.hud.lesson = 4
 	var w: World = m.world
-	w.queue.clear()
-	w.wave = 4
-	w.wave_t = 99.0
-	w.hero.position = at
+	w.chapter = -1
+	w.hero.position = O + at
 	w.hero.stop()
 	for f: Array in foes:
-		w.spawn(f[0], Vector2(f[1], f[2])).stun_t = 0.7
+		w.spawn(f[0], O + Vector2(f[1], f[2])).stun_t = 0.7
 	return w
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	dir = args[0]
 	Save.persist = false
+	Save.gold = 0
+	Save.camp = {}
+	Save.cleared = 0
 	Save.fullscreen = false
 	Save.lang = args[1]
 	Save.scheme = "mouse"
@@ -55,61 +58,87 @@ func _ready() -> void:
 	m.set_process_unhandled_input(false)
 	await wait(0.5)
 	await snap("1_menu")
+	Save.cleared = 2
+	m.show_chapters()
+	await wait(0.3)
+	await snap("8_chapters")
+	await horde(1, 0.8, "7_horde", 3.0)
 	# Крюк через огонь и волна ветра.
 	var w := scene([["raider", 760, 330], ["imp", 800, 420], ["archer", 940, 250], ["wolf", 700, 240], ["brute", 960, 400]], Vector2(330, 340))
 	w.take_reward("tornado")
 	w.score = 640
 	await film(0.3)
-	w.hero.cast(1, Vector2(540, 340))
+	w.hero.cast(1, O + Vector2(540, 340))
 	await film(0.4)
 	w.hero.cast(0, w.enemies[0].position)
 	await film(0.75)
 	await snap("2_fire")
-	w.hero.cast(2, Vector2(560, 330))
+	w.hero.cast(2, O + Vector2(560, 330))
 	await film(0.6)
-	w.hero.cast(3, Vector2(700, 350))
+	w.hero.cast(3, O + Vector2(700, 350))
 	await film(0.8)
 	await snap("3_storm")
-	await film(1.4)
+	await film(0.8)
 	m.offers = ["frost", "leech", "phoenix"] as Array[String]
 	for id: String in ["power", "armor"]:
 		w.take_reward(id)
+	w.level = 7
 	m.show_draft()
 	await wait(0.3)
 	await snap("4_rewards")
-	# Новые враги: шайтан взрывается в толпе.
-	w = scene([["imp", 700, 340], ["guard", 790, 300], ["wolf", 640, 440], ["shaman", 930, 250], ["guard", 780, 420], ["wolf", 470, 230]], Vector2(400, 340))
-	w.score = 980
-	await wait(0.75)
-	w.ignite(w.enemies[0])
-	await wait(0.12)
-	await snap("6_foes")
-	# Хан.
-	m.start_practice()
-	m.pick("frost")
-	w = m.world
-	w.score = 1840
-	var b := w.boss
-	b.rest = 99.0
-	b.position = Vector2(760, 300)
-	w.hero.position = Vector2(430, 360)
-	w.hero.stop()
-	await wait(2.2)
-	b.position = Vector2(760, 300)
-	b.hp = b.max_hp * 0.72
-	b.shield = 2
-	b._begin("fan")
-	w.hero.cast(1, Vector2(610, 330))
-	await film(1.1)
-	await snap("5_khan")
-	b.crack(4)
-	await film(1.0)
-	# Проверка видимости: герой за ханом.
-	b.stagger = 99.0
-	w.hero.position = b.position + Vector2(10, -50)
-	w.hero.stop()
-	await wait(0.25)
-	w.hero.position = b.position + Vector2(10, -50)
-	await wait(0.05)
-	await snap("x_behind")
+	await horde(2, 0.85, "6_foes", 0.0)
+	# Боссы: у каждого показан его главный приём.
+	for n in 3:
+		m.start_run(n)
+		m.hud.lesson = 4
+		w = m.world
+		w.practice_kit(n)
+		w.take_reward("frost")
+		w.score = 1840 + 900 * n
+		w.enter_boss(Data.CHAPTERS[n].boss)
+		var b := w.boss
+		b.rest = 99.0
+		await wait(2.0)
+		var c := w.bounds.get_center()
+		b.position = c + Vector2(130, -30)
+		w.hero.position = c + Vector2(-210, 30)
+		w.hero.stop()
+		b.hp = b.max_hp * 0.72
+		b.shield = 2
+		b.facing = Vector2.LEFT
+		b._begin(["rush", "rocks", "fan"][n])
+		if n != 1:
+			w.hero.cast(1, c + Vector2(-30, 0))
+		await film([0.6, 1.2, 1.1][n])
+		await snap(["9_wolf", "9_warden", "5_khan"][n])
+		b.rest = 99.0
+		await film(0.4)
 	get_tree().quit()
+
+## Живая орда главы: герой бежит по кругу и колдует, как игрок.
+func horde(n: int, at: float, id: String, sec: float) -> void:
+	m.start_run(n)
+	m.hud.lesson = 4
+	var w: World = m.world
+	w.practice_kit(n)
+	w.take_reward("frost")
+	w.t = Data.CHAPTERS[n].time * at
+	w.event_i = 99
+	w.met = {"bones": true, "wolf": true, "imp": true, "guard": true, "shaman": true}
+	w.kills = 412
+	w.score = 5230
+	for i in 34:
+		w.spawn(w._pick_kind(), w.hero.position + Vector2.from_angle(randf() * TAU) * randf_range(260, 600))
+	for step in 12 + int(sec * 4.0):
+		if step >= 12:
+			await film(0.25)
+		else:
+			await wait(0.25)
+		w.xp = 40.0
+		w.drafts = 0
+		w.hero.hp = w.hero.max_hp * 0.8
+		w.hero.order_move(w.hero.position + Vector2.from_angle(step * 0.45) * 130.0)
+		var e := w.nearest_enemy(w.hero.position, 420.0)
+		if e and step % 2 == 0:
+			w.hero.cast([1, 0, 2, 3][step / 2 % 4], m.auto_aim(w.hero.slots[[1, 0, 2, 3][step / 2 % 4]]))
+	await snap(id)

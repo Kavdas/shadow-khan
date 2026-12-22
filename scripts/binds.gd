@@ -7,8 +7,8 @@ const DEFAULTS := {
 }
 ## Заняты движением, стрельбой и паузой.
 const RESERVED := {
-	"mouse": [KEY_ESCAPE, KEY_S, -MOUSE_BUTTON_LEFT, -MOUSE_BUTTON_RIGHT],
-	"wasd": [KEY_ESCAPE, KEY_W, KEY_A, KEY_S, KEY_D, -MOUSE_BUTTON_LEFT],
+	"mouse": [KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_S, -MOUSE_BUTTON_LEFT, -MOUSE_BUTTON_RIGHT],
+	"wasd": [KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_W, KEY_A, KEY_S, KEY_D, -MOUSE_BUTTON_LEFT],
 }
 
 static func code(ev: InputEvent) -> int:

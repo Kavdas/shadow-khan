@@ -8,6 +8,8 @@ const GUARD := preload("res://art/guard.png")
 const SHAMAN := preload("res://art/shaman.png")
 const IMP := preload("res://art/imp.png")
 const WOLF := preload("res://art/wolf.png")
+const SHADE := preload("res://art/shade.png")
+const BONES := preload("res://art/bones.png")
 const SHIELD := preload("res://art/shield.png")
 const SPEAR := preload("res://art/spear.png")
 const DRUM := preload("res://art/drum.png")
@@ -18,10 +20,14 @@ const ARROW := preload("res://art/arrow.png")
 ## Сколько длится замах и с какого расстояния враг начинает атаку.
 const WINDUP := {"raider": 0.38, "archer": 0.65, "brute": 0.85, "wolf": 0.38, "imp": 0.75, "guard": 0.6, "shaman": 1.1}
 const REACH := {"raider": 47.0, "archer": 340.0, "brute": 310.0, "wolf": 200.0, "imp": 58.0, "guard": 56.0, "shaman": 620.0}
+## Простая толпа: идёт на героя и ранит касанием.
+const TOUCH := {"shade": 5.0, "bones": 7.0}
 const HEAL_R := 240.0
 const BLAST_R := 95.0
 
 var kind := "raider"
+var elite := false   # вожак с сундуком
+var fled := false    # рассеялся перед боссом: без добычи и очков
 var bare := false    # щитоносец уже потерял щит
 var primed := false  # порох шайтана подожжён способностью игрока
 var blown := false   # порох уже взорвался
@@ -48,6 +54,13 @@ func setup(w: World, k: String, pos: Vector2, hp_scale: float) -> void:
 	color = d.color
 	rest = randf_range(0.2, 0.9)
 	turn = [-1.0, 1.0].pick_random()
+
+func make_elite() -> void:
+	elite = true
+	max_hp *= 6.0
+	hp = max_hp
+	mass *= 1.5
+	speed *= 1.08
 
 func thrown() -> bool:
 	return hooked or push_vel.length() > 200.0
@@ -150,6 +163,15 @@ func _think(delta: float, hero: Hero) -> void:
 			turn = -turn
 		return
 	var want := to.normalized()
+	if TOUCH.has(kind):
+		facing = want
+		if dist < radius + hero.radius + 5.0:
+			if rest <= 0.0:
+				rest = 0.8
+				world.hurt_hero(TOUCH[kind])
+		else:
+			position += want.rotated(sin(clock * 1.7 + turn * mass) * 0.25) * speed * delta
+		return
 	# Щитоносец поворачивается медленно, его можно обойти сбоку.
 	facing = Vector2.from_angle(rotate_toward(facing.angle(), want.angle(), 2.0 * delta)) if kind == "guard" and not bare else want
 	if kind == "wolf" and rest > 0.0:
@@ -207,6 +229,10 @@ func _windup() -> float:
 
 func _draw() -> void:
 	draw_shadow()
+	if elite:
+		draw_set_transform(Vector2(0, radius * 0.85), 0.0, Vector2(1.0, 0.45))
+		draw_arc(Vector2.ZERO, radius + 14, clock, clock + TAU * 0.86, 30, Color("f2c14e"), 5.0)
+		draw_set_transform(Vector2.ZERO)
 	var k := _windup()
 	if act == "windup":
 		if kind == "brute":
@@ -229,6 +255,8 @@ func _draw() -> void:
 		else:
 			draw_arc(Vector2.ZERO, radius + 24, aim.angle() - 0.9, aim.angle() + 0.9, 14, Color(1, 0.3, 0.3, 0.3 + 0.6 * k), 4.0)
 	match kind:
+		"shade": sprite(SHADE, 4, int(clock * 7.0) % 4, Vector2(0, -4.0 + 2.0 * roundf(sin(clock * 4.0))))
+		"bones": sprite(BONES, 4, step_frame(), Vector2(0, bob()))
 		"raider": _draw_raider(k)
 		"archer": _draw_archer(k)
 		"brute": _draw_brute(k)

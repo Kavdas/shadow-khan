@@ -1,10 +1,15 @@
 class_name Floor
 extends Sprite2D
-## Земля арены (art/ground.png) и факелы. Один пиксель рисунка = 2 единицы мира.
+## Земля главы (art/ground_N.png) и факелы. Один пиксель рисунка = 2 единицы мира.
 
-const TEX := preload("res://art/ground.png")
+const TEX: Array[Texture2D] = [preload("res://art/ground_1.png"), preload("res://art/ground_2.png"), preload("res://art/ground_3.png")]
 const TORCH := preload("res://art/torch.png")
-const TORCHES: Array[Vector2] = [Vector2(92, 128), Vector2(1188, 128), Vector2(92, 572), Vector2(1188, 572)]
+const TORCHES: Array[Vector2] = [
+	Vector2(92, 128), Vector2(2708, 128), Vector2(92, 1610), Vector2(2708, 1610),
+	Vector2(1180, 700), Vector2(1620, 700), Vector2(1180, 1020), Vector2(1620, 1020),
+	Vector2(540, 250), Vector2(540, 590), Vector2(2240, 1150), Vector2(2240, 1480),
+	Vector2(2280, 270), Vector2(2280, 610), Vector2(560, 1170), Vector2(560, 1500),
+	Vector2(1400, 128), Vector2(1400, 1610)]
 
 ## Круг света для костров, факелов и магии.
 static func radial(inner: Color, outer: Color, steps := 24) -> GradientTexture2D:
@@ -26,13 +31,13 @@ static func radial(inner: Color, outer: Color, steps := 24) -> GradientTexture2D
 	t.height = 256
 	return t
 
-func _init() -> void:
-	texture = TEX
+func _init(chapter := 0) -> void:
+	texture = TEX[chapter]
 	centered = false
 	position = Vector2(-40, -40)
 	scale = Vector2(2, 2)
 	z_index = -10
 
 func _draw() -> void:
-	for t in TORCHES:
-		draw_texture(TORCH, (t - position) / 2.0 - Vector2(7, 9))
+	for at in TORCHES:
+		draw_texture(TORCH, (at - position) / 2.0 - Vector2(7, 9))

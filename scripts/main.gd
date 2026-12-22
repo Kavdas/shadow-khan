@@ -1,5 +1,5 @@
 extends Node
-## Экраны и ход забега: меню -> волны и награды -> итог.
+## Экраны и ход забега: меню -> карта глав -> ночь с наградами за уровни -> босс -> итог.
 
 ## Короткий клик по врагу выбирает цель, удержание всегда ведёт героя за курсором.
 const HOLD_TO_MOVE := 0.2
@@ -29,7 +29,13 @@ var rerolls := 0
 var moving := false
 var hold := 0.0
 var firing := false
+## Игра на стрелках без мыши: способности сами наводятся на ближайшего врага. Движение мыши возвращает прицел курсору.
+var no_mouse := false
 var practice := false
+var chapter := 0
+## Карточки не реагируют первые мгновения: в бою игрок часто щёлкает мышью.
+var guard_until := 0
+var banked := 0
 var rebinding := -1
 var key_note: Label = null
 var back := Callable()
@@ -89,6 +95,8 @@ func _input(ev: InputEvent) -> void:
 		key_note.text = tr("KEYS_TAKEN") % Binds.label(c)
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseMotion and ev.relative.length() > 2.0 or ev is InputEventMouseButton:
+		no_mouse = false
 	if ev is InputEventMouseButton and not ev.pressed:
 		if ev.button_index == MOUSE_BUTTON_LEFT:
 			firing = false
@@ -107,24 +115,31 @@ func _unhandled_input(ev: InputEvent) -> void:
 			show_draft()
 		elif screen_name == "keys":
 			show_settings(back)
+		elif screen_name in ["chapters", "camp"]:
+			show_menu()
 		elif world and screen == null:
 			show_pause()
 	elif screen_name == "draft" and c >= KEY_1 and c <= KEY_3 and c - KEY_1 < offers.size():
 		pick(offers[c - KEY_1])
 	elif screen_name == "draft" and c == KEY_4:
 		reroll()
+	elif screen_name == "chapters" and c >= KEY_1 and c <= KEY_3:
+		_enter(c - KEY_1)
 	elif screen_name == "slots" and c >= KEY_1 and c <= KEY_4:
 		pick_slot(c - KEY_1)
 	elif world and world.running and screen == null:
 		var slot := Binds.current().find(c)
 		if slot >= 0:
-			world.hero.cast(slot, ev.position if ev is InputEventMouseButton else get_viewport().get_mouse_position())
+			if no_mouse:
+				world.hero.cast(slot, auto_aim(world.hero.slots[slot]))
+			else:
+				world.hero.cast(slot, world.cam + (ev.position if ev is InputEventMouseButton else get_viewport().get_mouse_position()))
 		elif c == KEY_S and Save.scheme == "mouse":
 			world.hero.stop()
 		elif c == -MOUSE_BUTTON_LEFT:
 			firing = true
 		elif c == -MOUSE_BUTTON_RIGHT and Save.scheme == "mouse":
-			_order(ev.position)
+			_order(world.cam + ev.position)
 
 func _order(p: Vector2) -> void:
 	moving = true
@@ -141,18 +156,35 @@ func _process(d: float) -> void:
 	if world == null or not world.running:
 		return
 	var h := world.hero
-	var mouse := get_viewport().get_mouse_position()
+	var mouse := world.cam + get_viewport().get_mouse_position()
 	h.firing = firing
 	h.aim_point = mouse
-	h.wish = _wasd() if Save.scheme == "wasd" else Vector2.ZERO
+	var arrows := _held(KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN)
+	if arrows != Vector2.ZERO:
+		no_mouse = true
+	h.wish = arrows + (_held(KEY_A, KEY_D, KEY_W, KEY_S) if Save.scheme == "wasd" else Vector2.ZERO)
+	world.focus = _nearest() if no_mouse else null
 	if moving:
 		hold += d
 		if h.target == null or hold > HOLD_TO_MOVE:
 			h.order_move(world.clamp_pos(mouse, h.radius))
 
-func _wasd() -> Vector2:
+func _held(left: Key, right: Key, up: Key, down: Key) -> Vector2:
 	var on := func(k: Key) -> float: return 1.0 if Input.is_physical_key_pressed(k) else 0.0
-	return Vector2(on.call(KEY_D) - on.call(KEY_A), on.call(KEY_S) - on.call(KEY_W))
+	return Vector2(on.call(right) - on.call(left), on.call(down) - on.call(up))
+
+func _nearest() -> Enemy:
+	return world.nearest_enemy(world.hero.position, 520.0)
+
+## Куда применить способность без мыши.
+func auto_aim(id: String) -> Vector2:
+	var h := world.hero
+	var ahead := h.position + (h.wish.normalized() if h.wish != Vector2.ZERO else h.facing) * 200.0
+	var e := _nearest()
+	if e == null or id == "dash":
+		return ahead
+	# Стена встаёт между героем и врагом, чтобы протащить его сквозь огонь.
+	return h.position.lerp(e.position, 0.55) if id == "wall" else e.position
 
 func release_input() -> void:
 	moving = false
@@ -164,37 +196,40 @@ func _notification(what: int) -> void:
 
 # --- Забег ---
 
-func start_run() -> void:
+func start_run(n := chapter) -> void:
+	chapter = n
 	_new_world()
 	practice = false
 	Sfx.music("battle")
-	world.start_wave(1)
+	world.start_chapter(n)
 
-## Тренировка: типичный набор наград и выбор четвёртой способности.
+## Тренировка: босс последней открытой главы, типичный набор наград и выбор четвёртой способности.
 func start_practice() -> void:
+	chapter = mini(Save.cleared, Data.CHAPTERS.size() - 1)
 	_new_world()
 	practice = true
-	for id: String in Data.PRACTICE_KIT:
-		world.take_reward(id)
-	world.wave = Data.BOSS_WAVE - 1
+	world.practice_kit(chapter)
 	offers = world.roll_draft()
 	show_draft()
 
 func _new_world() -> void:
 	clear_run()
-	rerolls = Data.REROLLS
+	rerolls = Data.REROLLS + int(Save.camp.get("camp_reroll", 0))
 	close_screen()
 	world = World.new()
+	world.chapter = chapter
 	stage = _pixel_stage(world)
 	add_child(stage)
 	move_child(stage, 0)
+	world.apply_camp(Save.camp)
 	hud = Hud.new()
 	hud.world = world
 	hud.lesson = 4 if Save.trained else 0
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(hud)
-	world.wave_cleared.connect(_on_wave_cleared)
+	world.leveled.connect(_on_leveled)
+	world.chapter_cleared.connect(finish.bind(true))
 	world.hero_died.connect(finish.bind(false))
 	world.combo.connect(_on_combo)
 
@@ -202,6 +237,7 @@ func _new_world() -> void:
 func _pixel_stage(w: World) -> Node:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(640, 360)
+	vp.snap_2d_transforms_to_pixel = true
 	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	var zoom := Node2D.new()
@@ -231,38 +267,38 @@ func _on_combo(id: String) -> void:
 		Save.store()
 	Platform.unlock("COMBO_" + id)
 
-func _on_wave_cleared(n: int) -> void:
+func _on_leveled() -> void:
 	release_input()
-	if n >= Data.BOSS_WAVE:
-		finish(true)
-		return
-	world.hero.stop()
-	world.hero.hp = world.heal_after(n)
-	world.walls.clear()
+	guard_until = Time.get_ticks_msec() + 300
 	offers = world.roll_draft()
 	show_draft()
 
 func pick(id: String) -> void:
+	if Time.get_ticks_msec() < guard_until:
+		return
 	Sfx.play("ui")
 	if Data.ABILITIES.has(id) and "" not in world.hero.slots:
 		pending = id
 		show_slots()
 		return
 	world.take_reward(id)
-	_next_wave()
+	_picked()
 
 func pick_slot(slot: int) -> void:
 	Sfx.play("ui")
 	world.take_reward(pending, slot)
-	_next_wave()
+	_picked()
 
-func _next_wave() -> void:
-	close_screen()
-	Sfx.music("boss" if world.wave + 1 == Data.BOSS_WAVE else "battle")
-	world.start_wave(world.wave + 1)
+func _picked() -> void:
+	if practice and world.boss == null:
+		close_screen()
+		world.enter_boss(Data.CHAPTERS[chapter].boss)
+		return
+	world.drafts = maxi(world.drafts - 1, 0)
+	resume()
 
 func reroll() -> void:
-	if rerolls <= 0:
+	if rerolls <= 0 or Time.get_ticks_msec() < guard_until:
 		return
 	rerolls -= 1
 	Sfx.play("ui")
@@ -271,23 +307,65 @@ func reroll() -> void:
 
 func finish(won: bool) -> void:
 	release_input()
+	var opened := false
 	if won:
-		world.score += 200
-		Platform.unlock("KHAN_DOWN" if practice else "FIRST_WIN")
+		world.score += 500 * (chapter + 1)
+		Platform.unlock("BOSS_" + String(Data.CHAPTERS[chapter].boss))
+		if chapter == Data.CHAPTERS.size() - 1 and not practice:
+			Platform.unlock("FIRST_WIN")
 	if not practice:
+		opened = won and Save.cleared == chapter
+		if opened:
+			Save.cleared = chapter + 1
+		_bank(150 if won else 0)
 		Save.submit_score(world.score)
 	Sfx.play("win" if won else "lose")
 	var box := open_screen("end")
 	box.add_child(picture(STAG, 2))
 	title(box, "WIN" if won else "LOSE")
-	label(box, tr("RESULT") % [world.score, world.combos, world.wave], 22)
-	label(box, tr("PRACTICE_NOTE") if practice else tr("BEST") % Save.best, 20)
-	button(box, "AGAIN", start_practice if practice else start_run).grab_focus()
+	label(box, tr("RESULT") % [Hud.clock(world.t), world.level, world.kills], 22)
+	label(box, tr("RESULT2") % [world.score, world.combos], 22)
+	if practice:
+		label(box, tr("PRACTICE_NOTE"), 18, Color("aaa6bd"))
+	else:
+		label(box, tr("BANKED") % [banked, Save.gold], 22, Color("f2c14e"))
+	if opened and chapter + 1 < Data.CHAPTERS.size():
+		label(box, tr("OPENED") % tr("CH_%d" % (chapter + 1)), 22, Color("5fd6b8"))
+	if won and not practice:
+		if chapter + 1 < Data.CHAPTERS.size():
+			button(box, "NEXT_CHAPTER", start_run.bind(chapter + 1))
+		button(box, "ENDLESS", _stay)
+	button(box, "AGAIN", start_practice if practice else start_run)
+	if not practice:
+		button(box, "CAMP", show_camp)
 	button(box, "TO_MENU", show_menu)
+	for c in box.get_children():
+		if c is Button:
+			c.grab_focus()
+			break
+
+## Золото, добытое с прошлого подсчёта, уходит в юрту. После бесконечной ночи второй раз не платим за то же.
+func _bank(bonus: int) -> void:
+	banked = int(world.gold / 4.0) + bonus
+	world.gold = 0.0
+	Save.gold += banked
+	Save.store()
+
+func _stay() -> void:
+	close_screen()
+	Sfx.music("battle")
+	world.go_endless()
+	_hold_buttons()
 
 func resume() -> void:
 	close_screen()
 	world.running = true
+	_hold_buttons()
+
+## Кнопка мыши могла остаться зажатой, пока был открыт выбор: герой продолжает бежать.
+func _hold_buttons() -> void:
+	moving = Save.scheme == "mouse" and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	hold = HOLD_TO_MOVE
 
 # --- Экраны ---
 
@@ -312,7 +390,7 @@ func open_screen(id: String) -> VBoxContainer:
 	bg.add_child(center)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
-	if id in ["pause", "settings", "keys", "end"]:
+	if id in ["pause", "settings", "keys", "end", "camp"]:
 		var panel := PanelContainer.new()
 		center.add_child(panel)
 		panel.add_child(box)
@@ -468,7 +546,7 @@ func show_menu() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 6
 	box.add_child(gap)
-	var buttons: Array[Button] = [button(box, "PLAY", start_run), button(box, "PRACTICE", start_practice), button(box, "SETTINGS", show_settings.bind(show_menu))]
+	var buttons: Array[Button] = [button(box, "PLAY", show_chapters), button(box, "CAMP", show_camp), button(box, "PRACTICE", start_practice), button(box, "SETTINGS", show_settings.bind(show_menu))]
 	if not OS.has_feature("web"):
 		buttons.append(button(box, "QUIT", func() -> void: get_tree().quit()))
 	for b in buttons:
@@ -488,6 +566,98 @@ func show_menu() -> void:
 	best.add_theme_constant_override("separation", 14)
 	screen.add_child(best)
 	label(best, tr("BEST") % Save.best, 22, Color("f2c14e"))
+	label(best, tr("GOLD") % Save.gold, 22, Color("f5ecd8"))
+
+## Карта глав: следующая открывается после победы над боссом.
+func show_chapters() -> void:
+	var box := open_screen("chapters")
+	title(box, "CHAPTERS")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 22)
+	box.add_child(row)
+	for i in Data.CHAPTERS.size():
+		var card := _chapter_card(i)
+		row.add_child(card)
+		if i == mini(Save.cleared, Data.CHAPTERS.size() - 1):
+			card.grab_focus()
+	button(box, "BACK", show_menu)
+
+func _enter(i: int) -> void:
+	if i > Save.cleared or i >= Data.CHAPTERS.size():
+		return
+	Sfx.play("ui")
+	start_run(i)
+
+func _chapter_card(i: int) -> Button:
+	var open := i <= Save.cleared
+	var boss: String = Data.CHAPTERS[i].boss
+	var tex: Texture2D = {"alpha": Boss.ALPHA, "stone": Boss.STONE, "khan": Boss.BODY}[boss]
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(340, 400)
+	b.disabled = not open
+	for state: Array in [["normal", UI_CARD], ["hover", UI_CARD_HOVER], ["focus", UI_CARD_HOVER], ["pressed", UI_CARD], ["disabled", UI_CARD]]:
+		b.add_theme_stylebox_override(state[0], Hud.box(state[1], 24))
+	b.pressed.connect(_enter.bind(i))
+	b.draw.connect(func() -> void:
+		var view := Rect2(22, 22, 296, 180)
+		b.draw_texture_rect_region(Floor.TEX[i], view, Rect2(660, 380, 148, 90), Color.WHITE if open else Color(0.3, 0.28, 0.38))
+		var s := Vector2(tex.get_width() / 5.0, tex.get_height() / 2.0)
+		# Неизвестный босс виден только силуэтом.
+		b.draw_texture_rect_region(tex, Rect2((view.get_center() - s + Vector2(0, 8)).round(), s * 2.0), Rect2(Vector2.ZERO, s), Color.WHITE if open else Color(0.06, 0.03, 0.1))
+		b.draw_rect(view, Color("c98a2b") if open else Color("3a2d55"), false, 4.0))
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 22)
+	v.offset_top = 212
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var status := tr("CH_LOCKED") % tr("BOSS_" + String(Data.CHAPTERS[i - 1].boss)) if not open else tr("CH_DONE") if i < Save.cleared else tr("CH_OPEN")
+	var info := tr("CH_INFO") % [Hud.clock(Data.CHAPTERS[i].time), tr("BOSS_" + boss) if open else "???"]
+	for line: Array in [["%d. %s" % [i + 1, tr("CH_%d" % i)], 22, Color("f2c14e") if open else Color("6d6a85")], [tr("CH_%d_d" % i), 18, Color("f5ecd8") if open else Color("6d6a85")], [info, 18, Color("d3b0ff") if open else Color("6d6a85")], [status, 18, Color("5fd6b8") if open else Color("aaa6bd")]]:
+		var l := label(v, line[0], line[1], line[2])
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
+
+## Юрта: золото с забегов меняется на постоянные улучшения.
+func show_camp() -> void:
+	clear_run()
+	Sfx.music("menu")
+	var box := open_screen("camp")
+	title(box, "CAMP")
+	label(box, tr("GOLD") % Save.gold, 22, Color("f2c14e"))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 8)
+	box.add_child(grid)
+	for id: String in Data.CAMP:
+		grid.add_child(_camp_row(id))
+	var play := button(box, "PLAY", show_chapters)
+	button(box, "BACK", show_menu)
+	play.grab_focus()
+
+func _camp_row(id: String) -> Button:
+	var level := int(Save.camp.get(id, 0))
+	var top: int = Data.CAMP[id][0]
+	var cost := Data.camp_cost(id, level)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(480, 76)
+	b.disabled = level >= top or Save.gold < cost
+	b.pressed.connect(func() -> void:
+		if Save.buy(id):
+			Sfx.play("combo")
+			show_camp())
+	b.draw.connect(func() -> void:
+		Icons.draw(b, {"camp_hp": "vigor", "camp_dmg": "power", "camp_armor": "armor", "camp_speed": "boots", "camp_magnet": "magnet", "camp_gold": "leech", "camp_reroll": "echo"}[id], Vector2(40, 38), 2)
+		b.draw_string(SMALL, Vector2(76, 30), tr(id), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("f2c14e"))
+		b.draw_string(SMALL, Vector2(76, 58), tr(id + "_d"), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("f5ecd8"))
+		for i in top:
+			var c := Vector2(464 - (top - 1 - i) * 18, 24)
+			b.draw_rect(Rect2(c - Vector2(6, 6), Vector2(12, 12)), Color("120c1c"))
+			b.draw_rect(Rect2(c - Vector2(4, 4), Vector2(8, 8)), Color("f2c14e") if i < level else Color("3a2d55"))
+		var price := tr("CAMP_MAX") if level >= top else str(cost)
+		b.draw_string(SMALL, Vector2(300, 58), price, HORIZONTAL_ALIGNMENT_RIGHT, 170, 18, Color("5fd6b8") if not b.disabled else Color("aaa6bd")))
+	return b
 
 func show_pause() -> void:
 	release_input()
@@ -509,11 +679,15 @@ func show_pause() -> void:
 func show_draft() -> void:
 	var box := open_screen("draft")
 	title(box, "DRAFT")
+	label(box, tr("LEVEL") % world.level, 22, Color("5fd6b8"))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
 	box.add_child(row)
 	for i in offers.size():
-		row.add_child(_card(offers[i], i, pick.bind(offers[i]), Vector2(320, 330)))
+		var card := _card(offers[i], i, pick.bind(offers[i]), Vector2(320, 330))
+		row.add_child(card)
+		if i == 0 and no_mouse:
+			card.grab_focus()
 	var again := button(box, "", reroll)
 	again.text = "4. " + tr("REROLL") % rerolls
 	again.disabled = rerolls <= 0
@@ -527,7 +701,10 @@ func show_slots() -> void:
 	row.add_theme_constant_override("separation", 18)
 	box.add_child(row)
 	for i in 4:
-		row.add_child(_card(world.hero.slots[i], i, pick_slot.bind(i), Vector2(284, 332)))
+		var card := _card(world.hero.slots[i], i, pick_slot.bind(i), Vector2(284, 332))
+		row.add_child(card)
+		if i == 0 and no_mouse:
+			card.grab_focus()
 	button(box, "BACK", show_draft)
 
 func _card(id: String, i: int, act: Callable, size: Vector2) -> Button:

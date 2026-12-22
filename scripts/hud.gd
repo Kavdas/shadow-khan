@@ -53,14 +53,23 @@ func _draw() -> void:
 	_floating()
 	var names := Binds.names()
 	var boss := world.boss
-	_text(Vector2(50, 48), tr("BOSS_WAVE") if world.wave == Data.BOSS_WAVE else tr("WAVE") % [world.wave, Data.WAVES.size()], 22, CREAM)
-	_text(Vector2(930, 48), tr("SCORE") % world.score, 22, GOLD, 300, HORIZONTAL_ALIGNMENT_RIGHT)
+	_xp()
+	_text(Vector2(24, 50), tr("LEVEL") % world.level, 22, CREAM)
+	_text(Vector2(956, 50), tr("KILLS") % world.kills, 22, GOLD, 300, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(956, 78), tr("SCORE") % world.score, 18, CREAM, 300, HORIZONTAL_ALIGNMENT_RIGHT)
+	if world.chapter >= 0:
+		_text(Vector2(24, 78), tr("CH_%d" % world.chapter), 18, Color("d3b0ff"))
+		if boss == null:
+			var left := maxf(world.boss_at - world.t, 0.0)
+			var soon := left < 15.0 and sin(world.time * 8.0) > 0.0
+			_text(Vector2(540, 54), clock(world.t), 33, Color("e0523f") if soon else CREAM, 200, HORIZONTAL_ALIGNMENT_CENTER)
+			_text(Vector2(440, 78), tr("BOSS_IN") % clock(left), 18, Color("aaa6bd"), 400, HORIZONTAL_ALIGNMENT_CENTER)
 	if boss and not boss.dead:
 		_boss(boss)
 	elif lesson < 4:
 		_lesson(names)
-	elif world.wave_t < 10.0 and Data.NEWCOMER.has(world.wave):
-		_hint(tr("NEW_" + Data.NEWCOMER[world.wave]))
+	elif world.news_t > 0.0:
+		_hint(tr("NEW_" + world.news))
 	var low := h.hp <= h.max_hp * 0.3
 	_bar(Rect2(50, 640, 336, 36), h.hp / h.max_hp, Color("5e1a2b") if low else Color("12464f"), Color("a32a35") if low else Color("1f8a84"), Color("e0523f") if low else Color("5fd6b8"))
 	_text(Vector2(50, 666), "%d / %d" % [ceili(h.hp), roundi(h.max_hp)], 22, CREAM, 336, HORIZONTAL_ALIGNMENT_CENTER)
@@ -80,10 +89,12 @@ func _draw() -> void:
 ## Числа урона и названия комбо рисуются поверх мира в полном разрешении, чтобы их было легко читать.
 func _floating() -> void:
 	for t in world.texts:
+		if not world.seen_by_cam(t.pos, 0.0):
+			continue
 		var a: float = clampf(t.t * 3.0, 0.0, 1.0)
 		var px: int = 22 if t.size < 26 else 33
 		var w := font.get_string_size(t.s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-		var at := Vector2(clampf(t.pos.x - w / 2, 8, 1272 - w), t.pos.y).round()
+		var at := Vector2(clampf(t.pos.x - world.cam.x - w / 2, 8, 1272 - w), t.pos.y - world.cam.y).round()
 		draw_string_outline(font, at, t.s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 8, Color(INK, a))
 		draw_string(font, at, t.s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(t.c, a))
 
@@ -122,13 +133,27 @@ func _hint(s: String) -> void:
 	draw_multiline_string_outline(SMALL, at, s, HORIZONTAL_ALIGNMENT_LEFT, 400, 18, -1, 8, INK)
 	draw_multiline_string(SMALL, at, s, HORIZONTAL_ALIGNMENT_LEFT, 400, 18, -1, Color("5fd6b8"))
 
+static func clock(sec: float) -> String:
+	return "%d:%02d" % [int(sec) / 60, int(sec) % 60]
+
+## Опыт: тонкая полоса во всю ширину сверху.
+func _xp() -> void:
+	var k := clampf(world.xp / Data.xp_need(world.level), 0.0, 1.0)
+	draw_rect(Rect2(0, 0, 1280, 18), INK)
+	draw_rect(Rect2(2, 2, 1276, 14), Color("2e1a52"))
+	var w := floorf(1276 * k / 2.0) * 2.0
+	draw_rect(Rect2(2, 2, w, 14), Color("c98a2b"))
+	draw_rect(Rect2(2, 2, w, 4), Color("fff0a8"))
+	for i in range(1, 20):
+		draw_rect(Rect2(i * 64, 2, 2, 14), Color(INK, 0.5))
+
 func _boss(b: Boss) -> void:
 	var open := b.shield <= 0
-	_text(Vector2(240, 34), tr("BOSS_OPEN") if open else tr("BOSS_HINT"), 18, Color("ffe08a") if open else Color("c9b8ff"), 800, HORIZONTAL_ALIGNMENT_CENTER)
-	_bar(Rect2(386, 44, 508, 32), b.hp / b.max_hp, Color("5e1a2b") if open else Color("2e1a52"), Color("e0523f") if open else Color("5b2f8f"), Color("fff0a8") if open else Color("9a5fe0"))
-	draw_rect(Rect2(638, 46, 4, 28), GOLD)
+	_text(Vector2(240, 40), tr("BOSS_OPEN") if open else tr("HINT_" + b.kind), 18, Color("ffe08a") if open else Color("c9b8ff"), 800, HORIZONTAL_ALIGNMENT_CENTER)
+	_bar(Rect2(386, 50, 508, 32), b.hp / b.max_hp, Color("5e1a2b") if open else Color("2e1a52"), Color("e0523f") if open else Color("5b2f8f"), Color("fff0a8") if open else Color("9a5fe0"))
+	draw_rect(Rect2(638, 52, 4, 28), GOLD)
 	for i in Boss.SHIELD_MAX:
-		var c := Vector2(912 + i * 22, 60)
+		var c := Vector2(912 + i * 22, 66)
 		for k: Array in [[12, INK], [9, Color("9a5fe0") if i < b.shield else Color("3a2d55")], [4, Color("d3b0ff") if i < b.shield else Color("221a33")]]:
 			var s: float = k[0]
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s), c + Vector2(s, 0), c + Vector2(0, s), c + Vector2(-s, 0)]), k[1])

@@ -23,6 +23,11 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) -
 			ci.draw_polyline(PackedVector2Array([c + Vector2(s * 0.4, -s), c + Vector2(-s * 0.4, 0), c + Vector2(s * 0.4, 0), c + Vector2(-s * 0.4, s)]), col, 5.0)
 		"boots":
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.6, -s * 0.9), c + Vector2(s * 0.1, -s * 0.9), c + Vector2(s * 0.1, s * 0.15), c + Vector2(s * 0.9, s * 0.45), c + Vector2(s * 0.9, s * 0.8), c + Vector2(-s * 0.6, s * 0.8)]), col)
+		"magnet":
+			ci.draw_arc(c + Vector2(0, -s * 0.1), s * 0.62, PI, TAU, 20, col, 7.0)
+			for k: float in [-1.0, 1.0]:
+				ci.draw_line(c + Vector2(k * s * 0.62, -s * 0.1), c + Vector2(k * s * 0.62, s * 0.55), col, 7.0)
+				ci.draw_line(c + Vector2(k * s * 0.62, s * 0.7), c + Vector2(k * s * 0.62, s * 0.95), Color("f5ecd8"), 7.0)
 		"dash":
 			for i in 2:
 				var o := c + Vector2((i - 0.7) * s * 0.8, 0)

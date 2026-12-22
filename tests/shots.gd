@@ -11,6 +11,9 @@ func wait(s: float) -> void:
 
 func _ready() -> void:
 	Save.persist = false
+	Save.gold = 0
+	Save.camp = {}
+	Save.cleared = 0
 	Save.fullscreen = false
 	Save.lang = "ru"
 	Save.scheme = "mouse"
@@ -25,7 +28,16 @@ func _ready() -> void:
 	m.set_process_unhandled_input(false)
 	await wait(0.4)
 	await snap("menu")
-	m.start_run()
+	Save.cleared = 1
+	Save.gold = 230
+	Save.camp = {"camp_hp": 2, "camp_dmg": 1, "camp_magnet": 3}
+	m.show_chapters()
+	await wait(0.3)
+	await snap("chapters")
+	m.show_camp()
+	await wait(0.3)
+	await snap("camp")
+	m.start_run(0)
 	var w: World = m.world
 	await wait(0.2)
 	m.show_pause()
@@ -33,7 +45,7 @@ func _ready() -> void:
 	await snap("pause")
 	m.resume()
 	await wait(0.2)
-	w.queue.clear()
+	w.chapter = -1
 	w.hero.position = Vector2(400, 340)
 	w.hero.stop()
 	for d: Array in [["raider", 800, 340], ["raider", 540, 300], ["archer", 900, 200], ["brute", 760, 480]]:
@@ -48,13 +60,12 @@ func _ready() -> void:
 	w.hero.cast(2, Vector2(700, 340))
 	await wait(0.15)
 	await snap("fight2")
-	for e in w.enemies:
-		e.dead = true
-	await wait(0.5)
+	w.drafts = 1
+	await wait(0.6)
 	await snap("draft")
 	m.pick("power")
 	await wait(0.3)
-	print("после драфта волна ", w.wave, " экран '", m.screen_name, "'")
+	print("после выбора экран '", m.screen_name, "'")
 	w.hero.damage(9999)
 	await wait(0.4)
 	await snap("end")
@@ -65,6 +76,7 @@ func _ready() -> void:
 	m.show_keys()
 	await wait(0.2)
 	await snap("keys")
+	Save.cleared = 2
 	m.start_practice()
 	m.pick("frost")
 	w = m.world
@@ -90,7 +102,7 @@ func _ready() -> void:
 	# Новые способности и экраны наград.
 	m.start_run()
 	w = m.world
-	w.queue.clear()
+	w.chapter = -1
 	w.hero.position = Vector2(330, 340)
 	w.hero.stop()
 	w.hero.attack_cd = 99.0
@@ -119,8 +131,7 @@ func _ready() -> void:
 	m.start_run()
 	m.hud.lesson = 4
 	w = m.world
-	w.queue.clear()
-	w.wave = 4
+	w.chapter = -1
 	w.hero.position = Vector2(560, 340)
 	w.hero.stop()
 	w.hero.attack_cd = 99.0
@@ -131,6 +142,42 @@ func _ready() -> void:
 		e.rest = 0.0
 	await wait(0.45)
 	await snap("foes")
+	# Орда каждой главы и бой с её боссом. Героя водит простое правило, награды берутся сами.
+	for n in 3:
+		m.start_run(n)
+		m.hud.lesson = 4
+		w = m.world
+		for id: String in ["power", "power", "rage", "rage", "pyre", "frost"]:
+			w.take_reward(id)
+		w.hero.max_hp = 9000.0
+		w.hero.hp = 9000.0
+		w.t = Data.CHAPTERS[n].time * 0.72
+		w.event_i = 5
+		for i in 26:
+			w.spawn(w._pick_kind(), w.hero.position + Vector2.from_angle(randf() * TAU) * randf_range(230, 600))
+		w.enemies[0].make_elite()
+		for step in 22:
+			await wait(0.25)
+			w.xp = 3.0
+			w.level = 14
+			w.drafts = 0
+			w.hero.order_move(w.hero.position + Vector2.from_angle(step * 0.5) * 120.0)
+			var e := w.nearest_enemy(w.hero.position, 300.0)
+			if e:
+				w.hero.cast(step % 4, e.position)
+		await snap("horde%d" % (n + 1))
+		w.enter_boss(Data.CHAPTERS[n].boss)
+		w.boss.rest = 0.0
+		await wait(1.0)
+		await snap("duel%d" % (n + 1))
+		w.boss.act = ""
+		w.boss._begin(["rush", "rocks", "leap"][n])
+		await wait(0.5 if n != 1 else 1.15)
+		await snap("act%d" % (n + 1))
+		w.boss.act = ""
+		w.boss._begin(["howl", "quake", "summon"][n])
+		await wait(0.85)
+		await snap("act%db" % (n + 1))
 	# Все значки на одном экране.
 	var sheet := ColorRect.new()
 	sheet.color = Color("1c1830")

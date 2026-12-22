@@ -9,10 +9,13 @@ func _ready() -> void:
 	var w := World.new()
 	add_child(w)
 	print("создание арены, мс: ", Time.get_ticks_msec() - t0)
-	for i in 14:
-		var e := w.spawn(["raider", "archer", "brute"][i % 3], Vector2(150 + i * 70, 200 + (i % 4) * 90))
+	for i in 90:
+		var e := w.spawn(["shade", "bones", "raider", "wolf", "brute"][i % 5], w.hero.position + Vector2.from_angle(i * 2.4) * (60.0 + i * 5.0))
 		e.burn_t = 99.0 if i % 2 else 0.0
-	w.walls.append({"a": Vector2(500, 200), "b": Vector2(700, 400), "t": 99.0})
+	w.walls.append({"a": w.hero.position + Vector2(-200, 90), "b": w.hero.position + Vector2(100, 90), "t": 99.0})
+	w.running = true
+	w.hero.max_hp = 1e9
+	w.hero.hp = 1e9
 	for i in 30:
 		await get_tree().process_frame
 	var start := Time.get_ticks_usec()
