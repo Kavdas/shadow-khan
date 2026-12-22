@@ -592,7 +592,85 @@ func _dash_kill() -> void:
 	check(w.enemies.size() == 1 and "FIREDASH" in seen, "рывок сквозь огонь после убийства не ломается")
 	w.free()
 
+func _new_foes() -> void:
+	# Шайтан: огонь взрывает его среди своих, герой при этом цел.
+	var w := fresh()
+	var imp := foe(w, Vector2(600, 330), "imp")
+	var near := foe(w, Vector2(650, 330))
+	near.hp = 200.0
+	w.hero.position = Vector2(560, 330)
+	w.hero.stop()
+	var hp := w.hero.hp
+	w.ignite(imp)
+	run(w, 0.1)
+	check("POWDER" in seen and near.hp < 200.0 and near.burn_t > 0.0, "подожжённый шайтан взрывает и поджигает соседей")
+	check(w.hero.hp == hp and w.enemies.size() == 1, "взрыв от способности не ранит героя")
+	w.free()
+	# Горящая стрела убивает шайтана сразу, порох всё равно взрывается и поджигает второго.
+	w = fresh()
+	seen.clear()
+	foe(w, Vector2(600, 330), "imp")
+	foe(w, Vector2(660, 330), "imp")
+	near = foe(w, Vector2(730, 330))
+	near.hp = 200.0
+	w.add_shot(Vector2(540, 330), Vector2(760, 0), 90.0, true)
+	w.shots[0].fire = true
+	run(w, 0.3)
+	check("POWDER" in seen and w.enemies.size() == 1 and near.burn_t > 0.0, "взрывы шайтанов идут цепочкой")
+	check("FIREHOOK" not in seen, "взрыв не засчитывает лишнее комбо")
+	w.free()
+	# Сам по себе он опасен для героя.
+	w = fresh()
+	foe(w, Vector2(350, 330), "imp").stun_t = 0.0
+	hp = w.hero.hp
+	run(w, 2.0)
+	check(w.hero.hp < hp, "добежавший шайтан ранит героя")
+	w.free()
+	# Щитоносец: стрелы в щит почти без урона, крюк выбивает щит.
+	w = fresh()
+	var g := foe(w, Vector2(600, 330), "guard")
+	g.facing = Vector2.LEFT
+	g.stun_t = 0.0
+	g.speed = 0.0
+	hp = g.hp
+	w.add_shot(Vector2(500, 330), Vector2(760, 0), 20.0, true)
+	run(w, 0.2)
+	check(is_equal_approx(hp - g.hp, 2.0), "щит держит стрелу")
+	w.add_shot(Vector2(700, 330), Vector2(-760, 0), 20.0, true)
+	run(w, 0.2)
+	check(hp - g.hp > 20.0, "стрела в спину проходит")
+	w.hero.cast(0, g.position)
+	run(w, 0.6)
+	check(g.bare, "крюк выбивает щит")
+	w.free()
+	# Шаман лечит раненых рядом.
+	w = fresh()
+	var s := foe(w, Vector2(800, 330), "shaman")
+	var hurt := foe(w, Vector2(860, 330), "brute")
+	hurt.hp = 50.0
+	hurt.stun_t = 9.0
+	s.stun_t = 0.0
+	run(w, 2.6)
+	check(hurt.hp >= 70.0, "шаман лечит раненого")
+	w.free()
+	# Волк кружит, затем бросается и достаёт стоящего героя.
+	w = fresh()
+	w.hero.position = Vector2(640, 330)
+	w.hero.stop()
+	var wolf := foe(w, Vector2(800, 330), "wolf")
+	wolf.stun_t = 0.0
+	wolf.rest = 1.0
+	hp = w.hero.hp
+	run(w, 0.8)
+	check(wolf.position.distance_to(w.hero.position) > 100.0 and w.hero.hp == hp, "волк сначала кружит")
+	run(w, 2.0)
+	check(w.hero.hp < hp, "затем бросается")
+	w.free()
+	for n: int in Data.NEWCOMER:
+		check(Data.WAVES[n - 1].has(Data.NEWCOMER[n]) and not Data.WAVES[n - 2].has(Data.NEWCOMER[n]), "пояснение о враге в волне %d" % n)
+
 func _reward_rules() -> void:
+	_new_foes()
 	_dash_kill()
 	var w := fresh()
 	for id: String in Data.UPGRADES:

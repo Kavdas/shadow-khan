@@ -6,6 +6,9 @@ var bank := {}
 var players: Array[AudioStreamPlayer] = []
 var last := {}
 var next := 0
+var decks: Array[AudioStreamPlayer] = []
+var song := ""
+var fade: Tween = null
 ## Свой генератор: звук не должен влиять на случайность боя.
 var rng := RandomNumberGenerator.new()
 
@@ -26,6 +29,12 @@ func _ready() -> void:
 	}
 	for key: String in defs:
 		bank[key] = _make(defs[key])
+	for i in 2:
+		var d := AudioStreamPlayer.new()
+		d.bus = "Music"
+		d.volume_db = -60.0
+		add_child(d)
+		decks.append(d)
 	for i in 14:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -60,3 +69,31 @@ func play(key: String, pitch := 1.0) -> void:
 	p.stream = bank[key]
 	p.pitch_scale = pitch * rng.randf_range(0.94, 1.06)
 	p.play()
+
+## Плавно меняет тему. decks[0] всегда играет текущую.
+func music(id: String) -> void:
+	if id == song:
+		return
+	song = id
+	decks.reverse()
+	decks[0].stream = load("res://music/%s.ogg" % id)
+	decks[0].volume_db = -30.0
+	decks[0].play()
+	_fade(0.0)
+
+## На паузе и при выборе награды музыка отступает на второй план.
+func duck(quiet: bool) -> void:
+	_fade(-9.0 if quiet else 0.0)
+
+func _fade(level: float) -> void:
+	if fade:
+		fade.kill()
+	fade = create_tween().set_parallel()
+	fade.tween_property(decks[0], "volume_db", level, 0.8)
+	fade.tween_property(decks[1], "volume_db", -60.0, 1.2)
+	fade.chain().tween_callback(decks[1].stop)
+
+func _exit_tree() -> void:
+	for d in decks:
+		d.stop()
+		d.stream = null

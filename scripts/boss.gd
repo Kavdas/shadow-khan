@@ -170,7 +170,7 @@ func _release(hero: Hero) -> void:
 				world.pools.append({"pos": spot, "r": 85.0, "t": 6.0})
 		"summon":
 			summon_cd = 11.0
-			var kinds: Array[String] = ["raider", "raider", "archer" if phase == 2 else "raider"]
+			var kinds: Array[String] = ["raider", "imp" if phase == 2 else "raider", "archer" if phase == 2 else "raider"]
 			for i in kinds.size():
 				var p := world.clamp_pos(position + Vector2.from_angle(TAU * i / 3.0 + 0.5) * 120.0, 20.0)
 				world.spawn(kinds[i], p)

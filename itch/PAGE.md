@@ -21,9 +21,9 @@
 | Mobile friendly | не включать: на телефоне играть нельзя |
 | Genre | Action |
 | Tags | `roguelite`, `pixel-art`, `top-down`, `boss-battle`, `singleplayer`, `fantasy`, `2d` (бери варианты, которые подсказывает сайт) |
-| AI disclosure | Yes. Отметить графику, звук, текст и код |
+| AI disclosure | Yes. Отметить графику, музыку и звук, текст и код |
 | Cover image | `itch/cover_en.png` |
-| Screenshots | `itch/gameplay.gif` первым, затем `en_2_fire.png`, `en_5_khan.png`, `en_4_rewards.png`, `en_3_storm.png`, `en_1_menu.png` |
+| Screenshots | `itch/gameplay.gif` первым, затем `en_2_fire.png`, `en_5_khan.png`, `en_4_rewards.png`, `en_6_foes.png`, `en_3_storm.png`, `en_1_menu.png` |
 | Community | Comments: здесь игроки оставят отзывы |
 | Visibility | сначала Draft |
 
@@ -41,6 +41,7 @@
 >
 > - 12 abilities that change each other: fire storms, burning arrow rain, ice explosions
 > - 21 rewards of three rarities
+> - Wolves that circle, imps full of gunpowder, shield bearers and healing shamans
 > - A boss you can only hurt properly after a combo
 > - Mouse or WASD controls, every ability key can be changed
 > - English and Russian
@@ -55,7 +56,7 @@
 > 2. Which ability was your favourite, and which one did you never pick?
 > 3. Did you want to start another run? Why, or why not?
 >
-> **About AI:** the prototype's code, graphics, sounds and texts were made with the help of generative AI. I direct the design, playtest it and decide what changes.
+> **About AI:** the prototype's code, graphics, music, sounds and texts were made with the help of generative AI. I direct the design, playtest it and decide what changes.
 
 ## Описание на русском
 
@@ -67,12 +68,13 @@
 >
 > - 12 способностей, которые меняют друг друга
 > - 21 награда трёх редкостей
+> - Волки, шайтаны с порохом, щитоносцы и шаманы
 > - Босс, которого не победить без комбо
 > - Управление мышью или WASD, клавиши способностей можно менять
 >
 > **Напиши в комментариях:** до какой волны дошёл, какая способность любимая, а какую ни разу не взял, и захотелось ли сыграть ещё раз.
 >
-> **Об ИИ:** код, графика, звуки и тексты прототипа сделаны с помощью генеративного ИИ. Идеи, проверка в игре и решения мои.
+> **Об ИИ:** код, графика, музыка, звуки и тексты прототипа сделаны с помощью генеративного ИИ. Идеи, проверка в игре и решения мои.
 
 ## Сообщение знакомым
 

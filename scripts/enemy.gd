@@ -4,11 +4,28 @@ extends Unit
 const RAIDER := preload("res://art/raider.png")
 const ARCHER := preload("res://art/archer.png")
 const BRUTE := preload("res://art/brute.png")
+const GUARD := preload("res://art/guard.png")
+const SHAMAN := preload("res://art/shaman.png")
+const IMP := preload("res://art/imp.png")
+const WOLF := preload("res://art/wolf.png")
+const SHIELD := preload("res://art/shield.png")
+const SPEAR := preload("res://art/spear.png")
+const DRUM := preload("res://art/drum.png")
 const SABER := preload("res://art/saber.png")
 const BOW := preload("res://art/bow.png")
 const ARROW := preload("res://art/arrow.png")
 
+## Сколько длится замах и с какого расстояния враг начинает атаку.
+const WINDUP := {"raider": 0.38, "archer": 0.65, "brute": 0.85, "wolf": 0.38, "imp": 0.75, "guard": 0.6, "shaman": 1.1}
+const REACH := {"raider": 47.0, "archer": 340.0, "brute": 310.0, "wolf": 200.0, "imp": 58.0, "guard": 56.0, "shaman": 620.0}
+const HEAL_R := 240.0
+const BLAST_R := 95.0
+
 var kind := "raider"
+var bare := false    # щитоносец уже потерял щит
+var primed := false  # порох шайтана подожжён способностью игрока
+var blown := false   # порох уже взорвался
+var turn := 1.0      # в какую сторону кружит волк
 var hooked := false
 var hook_t := 0.0
 var act := ""        # "", "windup", "charge"
@@ -30,6 +47,7 @@ func setup(w: World, k: String, pos: Vector2, hp_scale: float) -> void:
 	speed = d.speed * randf_range(0.92, 1.08)
 	color = d.color
 	rest = randf_range(0.2, 0.9)
+	turn = [-1.0, 1.0].pick_random()
 
 func thrown() -> bool:
 	return hooked or push_vel.length() > 200.0
@@ -37,6 +55,7 @@ func thrown() -> bool:
 func launch(impulse: Vector2) -> void:
 	impacted.clear()
 	cancel()
+	drop_shield()
 	shove(impulse)
 
 func cancel() -> void:
@@ -47,9 +66,20 @@ func cancel() -> void:
 func start_hook() -> void:
 	impacted.clear()
 	cancel()
+	drop_shield()
 	hooked = true
 	hook_t = 0.6
 	push_vel = Vector2.ZERO
+
+## Щит держится, пока щитоносец стоит на ногах: крюк и отбрасывание выбивают его из рук.
+func drop_shield() -> void:
+	if kind == "guard" and not bare:
+		bare = true
+		world.burst(position, Color("c98a2b"), 12)
+		world.text(position + Vector2(0, -56), tr("SHIELD_OFF"), Color("fff0a8"), 20)
+
+func blocks(dir: Vector2) -> bool:
+	return kind == "guard" and not bare and stun_t <= 0.0 and dir.normalized().dot(facing) < -0.35
 
 func step(delta: float) -> void:
 	step_status(delta)
@@ -108,20 +138,38 @@ func _think(delta: float, hero: Hero) -> void:
 			cancel()
 			rest = 1.6
 		return
-	facing = to.normalized()
-	var reach := 0.0
-	match kind:
-		"raider": reach = radius + hero.radius + 12.0
-		"archer": reach = 340.0
-		"brute": reach = 310.0
+	if act == "lunge":
+		act_t -= delta
+		position += aim * 540.0 * delta
+		if not charge_hit and position.distance_to(hero.position) < radius + hero.radius + 4.0:
+			charge_hit = true
+			world.hurt_hero(8.0)
+		if act_t <= 0.0:
+			act = ""
+			rest = randf_range(1.5, 2.3)
+			turn = -turn
+		return
+	var want := to.normalized()
+	# Щитоносец поворачивается медленно, его можно обойти сбоку.
+	facing = Vector2.from_angle(rotate_toward(facing.angle(), want.angle(), 2.0 * delta)) if kind == "guard" and not bare else want
+	if kind == "wolf" and rest > 0.0:
+		# Кружит вокруг героя, выбирая момент.
+		var dir := (want.orthogonal() * turn + want * clampf((dist - 165.0) / 60.0, -1.0, 1.0)).normalized()
+		var next := position + dir * speed * delta
+		position = world.clamp_pos(next, radius)
+		if position.distance_to(next) > 0.5:
+			turn = -turn
+		facing = dir
+		return
+	var reach: float = REACH[kind]
 	if dist <= reach and rest <= 0.0:
 		act = "windup"
-		act_t = {"raider": 0.38, "archer": 0.65, "brute": 0.85}[kind]
+		act_t = WINDUP[kind]
 		aim = facing
 		return
-	if kind == "archer" and dist < 210.0:
+	if kind == "archer" and dist < 210.0 or kind == "shaman" and dist < 300.0:
 		position -= facing * speed * delta
-	elif dist > (reach if kind != "brute" else radius + hero.radius):
+	elif dist > {"brute": radius + hero.radius, "shaman": 380.0}.get(kind, reach):
 		position += facing * speed * delta
 
 func _strike(hero: Hero, dist: float) -> void:
@@ -139,9 +187,23 @@ func _strike(hero: Hero, dist: float) -> void:
 			act_t = 0.8
 			charge_hit = false
 			impacted.clear()
+		"wolf":
+			act = "lunge"
+			act_t = 0.42
+			charge_hit = false
+		"imp":
+			world.blast(self, false)
+		"guard":
+			rest = 1.1
+			if dist < radius + hero.radius + 32.0 and aim.dot(position.direction_to(hero.position)) > 0.5:
+				world.hurt_hero(13.0)
+		"shaman":
+			rest = 2.4
+			if not world.heal_pack(self):
+				world.add_shot(position, position.direction_to(hero.position) * 290.0, 9.0, false)
 
 func _windup() -> float:
-	return 1.0 - act_t / {"raider": 0.38, "archer": 0.65, "brute": 0.85}[kind] if act == "windup" else 0.0
+	return 1.0 - act_t / float(WINDUP[kind]) if act == "windup" else 0.0
 
 func _draw() -> void:
 	draw_shadow()
@@ -154,12 +216,26 @@ func _draw() -> void:
 			draw_colored_polygon(PackedVector2Array([o, o + far * k, -o + far * k, -o]), Color(1, 0.25, 0.2, 0.22))
 		elif kind == "archer":
 			draw_line(aim * radius, aim * 340.0, Color(1, 0.3, 0.4, 0.15 + 0.4 * k), 2.0)
+		elif kind == "wolf":
+			draw_line(aim * radius, aim * 230.0, Color(1, 0.3, 0.3, 0.15 + 0.45 * k), 6.0)
+		elif kind == "imp":
+			draw_circle(Vector2.ZERO, BLAST_R, Color(1, 0.3, 0.15, 0.1 + 0.12 * k))
+			draw_arc(Vector2.ZERO, BLAST_R, 0, TAU, 40, Color(1, 0.35, 0.2, 0.8), 3.0)
+			draw_arc(Vector2.ZERO, BLAST_R * k, 0, TAU, 40, Color(1, 0.75, 0.3, 0.6), 3.0)
+		elif kind == "shaman":
+			for i in 24:
+				var a := i * TAU / 24.0 + clock * 0.6
+				draw_arc(Vector2.ZERO, HEAL_R * k, a, a + 0.16, 3, Color(0.6, 0.85, 0.4, 0.75), 4.0)
 		else:
 			draw_arc(Vector2.ZERO, radius + 24, aim.angle() - 0.9, aim.angle() + 0.9, 14, Color(1, 0.3, 0.3, 0.3 + 0.6 * k), 4.0)
 	match kind:
 		"raider": _draw_raider(k)
 		"archer": _draw_archer(k)
 		"brute": _draw_brute(k)
+		"wolf": sprite(WOLF, 4, 1 if act == "lunge" else step_frame(), Vector2(0, (4.0 if act == "windup" else 0.0)))
+		"imp": _draw_imp(k)
+		"guard": _draw_guard(k)
+		"shaman": _draw_shaman(k)
 	draw_status()
 	if hp < max_hp:
 		draw_bar(Color("e0523f"), radius * 2.0)
@@ -195,3 +271,25 @@ func _draw_brute(k: float) -> void:
 	var lean := aim.x * 8.0 if act == "charge" else -aim.x * 6.0 * k
 	var shiver := 2.0 if k > 0.4 and int(clock * 20.0) % 2 else 0.0
 	sprite(BRUTE, 4, step_frame(), Vector2(lean + shiver, bob()))
+
+func _draw_imp(k: float) -> void:
+	# Перед взрывом трясётся и вспыхивает.
+	var hot := k > 0.0 and int(clock * (8.0 + 16.0 * k)) % 2 == 0
+	var keep := flash
+	flash = 0.1 if hot else flash
+	sprite(IMP, 4, step_frame(), Vector2(2.0 if hot else 0.0, bob()))
+	flash = keep
+
+func _draw_guard(k: float) -> void:
+	var f := side_sign()
+	sprite(GUARD, 4, step_frame(), Vector2(0, bob()))
+	item(SPEAR, Vector2(f * 6, 2 + bob()) + facing * (-10.0 * k), facing.angle(), Vector2(8, 3.5))
+	if not bare:
+		var at := ((facing * 16.0 + Vector2(-17, -22 + bob())) / 2.0).round() * 2.0
+		draw_texture_rect(SHIELD, Rect2(at, SHIELD.get_size() * 2.0), false, tint())
+
+func _draw_shaman(k: float) -> void:
+	var f := side_sign()
+	var beat := 4.0 if k > 0.0 and int(clock * 10.0) % 2 else 0.0
+	sprite(SHAMAN, 4, step_frame(), Vector2(0, bob()))
+	draw_texture_rect(DRUM, Rect2(Vector2(f * 18 - 17, -12 + bob() - beat), DRUM.get_size() * 2.0), false, tint())

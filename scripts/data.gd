@@ -33,10 +33,23 @@ const ENEMIES := {
 	"raider": {"hp": 45.0, "radius": 17.0, "mass": 1.0, "speed": 118.0, "score": 10, "color": Color("c2486a")},
 	"archer": {"hp": 32.0, "radius": 15.0, "mass": 0.8, "speed": 100.0, "score": 15, "color": Color("a05cc9")},
 	"khan": {"hp": 1150.0, "radius": 34.0, "mass": 5.0, "speed": 82.0, "score": 500, "color": Color("5b2f77")},
+	"wolf": {"hp": 30.0, "radius": 16.0, "mass": 0.8, "speed": 185.0, "score": 15, "color": Color("aaa6bd")},
+	"imp": {"hp": 26.0, "radius": 14.0, "mass": 0.7, "speed": 140.0, "score": 15, "color": Color("e0523f")},
+	"guard": {"hp": 70.0, "radius": 18.0, "mass": 1.2, "speed": 84.0, "score": 25, "color": Color("6d6a85")},
+	"shaman": {"hp": 50.0, "radius": 16.0, "mass": 0.9, "speed": 92.0, "score": 30, "color": Color("4f6f4a")},
 	"brute": {"hp": 140.0, "radius": 29.0, "mass": 1.7, "speed": 70.0, "score": 40, "color": Color("8a3b52")},
 }
 
-## Состав волны: [рубаки, лучники, громилы]. После последней выходит хан.
-const WAVES := [[3, 0, 0], [4, 1, 0], [5, 2, 0], [5, 2, 1], [6, 3, 1], [8, 4, 2]]
+## Состав волн. После последней выходит хан.
+const WAVES: Array[Dictionary] = [
+	{"raider": 3},
+	{"raider": 3, "wolf": 2},
+	{"raider": 3, "archer": 2, "imp": 2},
+	{"raider": 3, "archer": 1, "guard": 2, "brute": 1},
+	{"raider": 3, "archer": 2, "wolf": 2, "shaman": 1, "brute": 1},
+	{"raider": 4, "archer": 3, "guard": 1, "imp": 3, "shaman": 1, "brute": 2},
+]
+## В какой волне враг появляется впервые: игрок видит короткое пояснение.
+const NEWCOMER := {2: "wolf", 3: "imp", 4: "guard", 5: "shaman"}
 const BOSS_WAVE := 7
 const PRACTICE_KIT := ["power", "haste", "vigor", "pyre", "rage"]

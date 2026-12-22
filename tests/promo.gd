@@ -30,6 +30,7 @@ func scene(foes: Array, at: Vector2) -> World:
 	var w: World = m.world
 	w.queue.clear()
 	w.wave = 4
+	w.wave_t = 99.0
 	w.hero.position = at
 	w.hero.stop()
 	for f: Array in foes:
@@ -55,7 +56,7 @@ func _ready() -> void:
 	await wait(0.5)
 	await snap("1_menu")
 	# Крюк через огонь и волна ветра.
-	var w := scene([["raider", 760, 330], ["raider", 800, 420], ["archer", 940, 250], ["raider", 700, 240], ["brute", 960, 400]], Vector2(330, 340))
+	var w := scene([["raider", 760, 330], ["imp", 800, 420], ["archer", 940, 250], ["wolf", 700, 240], ["brute", 960, 400]], Vector2(330, 340))
 	w.take_reward("tornado")
 	w.score = 640
 	await film(0.3)
@@ -76,6 +77,13 @@ func _ready() -> void:
 	m.show_draft()
 	await wait(0.3)
 	await snap("4_rewards")
+	# Новые враги: шайтан взрывается в толпе.
+	w = scene([["imp", 700, 340], ["guard", 790, 300], ["wolf", 640, 440], ["shaman", 930, 250], ["guard", 780, 420], ["wolf", 470, 230]], Vector2(400, 340))
+	w.score = 980
+	await wait(0.75)
+	w.ignite(w.enemies[0])
+	await wait(0.12)
+	await snap("6_foes")
 	# Хан.
 	m.start_practice()
 	m.pick("frost")

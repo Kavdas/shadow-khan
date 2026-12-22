@@ -6,6 +6,7 @@ var best := 0
 var lang := "ru"
 var trained := false
 var volume := 0.7
+var music := 0.6
 var shake := true
 var fullscreen := false
 var auto_attack := true
@@ -16,6 +17,8 @@ var binds := Binds.DEFAULTS.duplicate(true)
 var persist := true
 
 func _ready() -> void:
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(1, "Music")
 	lang = "ru" if OS.get_locale_language() in ["ru", "kk", "be", "uk", "ky"] else "en"
 	var c := ConfigFile.new()
 	if c.load(PATH) == OK:
@@ -23,6 +26,7 @@ func _ready() -> void:
 		lang = c.get_value("opt", "lang", lang)
 		trained = c.get_value("run", "trained", best > 0)
 		volume = c.get_value("opt", "volume", volume)
+		music = c.get_value("opt", "music", music)
 		shake = c.get_value("opt", "shake", shake)
 		fullscreen = c.get_value("opt", "fullscreen", fullscreen)
 		auto_attack = c.get_value("opt", "auto_attack", auto_attack)
@@ -38,6 +42,7 @@ func _ready() -> void:
 func apply() -> void:
 	TranslationServer.set_locale(lang)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+	AudioServer.set_bus_volume_db(1, linear_to_db(maxf(music, 0.0001)))
 	# В браузере полный экран разрешён только после действия игрока.
 	if DisplayServer.get_name() != "headless" and not OS.has_feature("web"):
 		set_window(fullscreen)
@@ -55,6 +60,7 @@ func store() -> void:
 	c.set_value("run", "trained", trained)
 	c.set_value("opt", "lang", lang)
 	c.set_value("opt", "volume", volume)
+	c.set_value("opt", "music", music)
 	c.set_value("opt", "shake", shake)
 	c.set_value("opt", "fullscreen", fullscreen)
 	c.set_value("opt", "auto_attack", auto_attack)

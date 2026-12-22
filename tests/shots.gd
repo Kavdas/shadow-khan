@@ -115,6 +115,22 @@ func _ready() -> void:
 	m.pick("rain")
 	await wait(0.2)
 	await snap("slots")
+	# Новые враги.
+	m.start_run()
+	m.hud.lesson = 4
+	w = m.world
+	w.queue.clear()
+	w.wave = 4
+	w.hero.position = Vector2(560, 340)
+	w.hero.stop()
+	w.hero.attack_cd = 99.0
+	for d: Array in [["guard", 720, 300], ["guard", 360, 420], ["wolf", 420, 250], ["wolf", 700, 460], ["imp", 640, 380], ["shaman", 900, 260], ["brute", 960, 380]]:
+		w.spawn(d[0], Vector2(d[1], d[2]))
+	w.enemies[6].hp = 70.0
+	for e in w.enemies:
+		e.rest = 0.0
+	await wait(0.45)
+	await snap("foes")
 	# Все значки на одном экране.
 	var sheet := ColorRect.new()
 	sheet.color = Color("1c1830")

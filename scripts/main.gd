@@ -167,6 +167,7 @@ func _notification(what: int) -> void:
 func start_run() -> void:
 	_new_world()
 	practice = false
+	Sfx.music("battle")
 	world.start_wave(1)
 
 ## Тренировка: типичный набор наград и выбор четвёртой способности.
@@ -257,6 +258,7 @@ func pick_slot(slot: int) -> void:
 
 func _next_wave() -> void:
 	close_screen()
+	Sfx.music("boss" if world.wave + 1 == Data.BOSS_WAVE else "battle")
 	world.start_wave(world.wave + 1)
 
 func reroll() -> void:
@@ -292,6 +294,7 @@ func resume() -> void:
 func open_screen(id: String) -> VBoxContainer:
 	close_screen()
 	screen_name = id
+	Sfx.duck(id != "menu" and world != null)
 	var bg := ColorRect.new()
 	bg.theme = th
 	bg.color = Color(Color("120c1c"), 0.8)
@@ -320,6 +323,8 @@ func open_screen(id: String) -> VBoxContainer:
 func close_screen() -> void:
 	if screen:
 		screen.queue_free()
+	if screen:
+		Sfx.duck(false)
 	screen = null
 	screen_name = ""
 	rebinding = -1
@@ -373,22 +378,8 @@ func show_settings(from: Callable) -> void:
 		Save.apply()
 		Save.store()
 		reopen.call())
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 14)
-	box.add_child(row)
-	label(row, tr("VOLUME"), 20)
-	var s := HSlider.new()
-	s.max_value = 1.0
-	s.step = 0.05
-	s.value = Save.volume
-	s.custom_minimum_size = Vector2(190, 32)
-	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	s.value_changed.connect(func(v: float) -> void:
-		Save.volume = v
-		Save.apply())
-	s.drag_ended.connect(func(_c: bool) -> void: Save.store())
-	row.add_child(s)
+	_slider(box, "VOLUME", Save.volume, func(v: float) -> void: Save.volume = v)
+	_slider(box, "MUSIC", Save.music, func(v: float) -> void: Save.music = v)
 	button(box, "SCHEME_" + Save.scheme, func() -> void:
 		Save.scheme = "wasd" if Save.scheme == "mouse" else "mouse"
 		Save.store()
@@ -401,6 +392,26 @@ func show_settings(from: Callable) -> void:
 	button(box, "KEYS", show_keys)
 	button(box, "BACK", back).grab_focus()
 	_controls(box)
+
+func _slider(box: Control, key: String, value: float, act: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	box.add_child(row)
+	var name_label := label(row, tr(key), 22)
+	name_label.custom_minimum_size.x = 146
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var s := HSlider.new()
+	s.max_value = 1.0
+	s.step = 0.05
+	s.value = value
+	s.custom_minimum_size = Vector2(176, 28)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.value_changed.connect(func(v: float) -> void:
+		act.call(v)
+		Save.apply())
+	s.drag_ended.connect(func(_c: bool) -> void: Save.store())
+	row.add_child(s)
 
 func show_keys() -> void:
 	var box := open_screen("keys")
@@ -443,6 +454,7 @@ func _toggle(box: Control, key: String, value: bool, act: Callable) -> void:
 	box.add_child(c)
 
 func show_menu() -> void:
+	Sfx.music("menu")
 	clear_run()
 	open_screen("menu")
 	var box := VBoxContainer.new()

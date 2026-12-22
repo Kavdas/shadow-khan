@@ -30,6 +30,7 @@ var rings: Array[Dictionary] = []
 var queue: Array[String] = []
 var spawn_t := 0.0
 var wave := 0
+var wave_t := 0.0
 var running := false
 var score := 0
 var combos := 0
@@ -85,12 +86,13 @@ func start_wave(n: int) -> void:
 	if n == Data.BOSS_WAVE:
 		_enter_boss()
 		return
-	var w: Array = Data.WAVES[n - 1]
-	for i in 3:
-		for j: int in w[i]:
-			queue.append(["raider", "archer", "brute"][i])
+	var crowd: Dictionary = Data.WAVES[n - 1]
+	for kind: String in crowd:
+		for i: int in crowd[kind]:
+			queue.append(kind)
 	queue.shuffle()
 	spawn_t = 0.6
+	wave_t = 0.0
 	running = true
 
 func _enter_boss() -> void:
@@ -126,6 +128,7 @@ func _step_pools(delta: float) -> void:
 			pool_tick = 0.5
 
 func step(delta: float) -> void:
+	wave_t += delta
 	_step_spawns(delta)
 	_step_pools(delta)
 	hero.step(delta)
@@ -136,6 +139,7 @@ func step(delta: float) -> void:
 		e.step(delta)
 	_step_collisions()
 	_step_shots(delta)
+	_step_powder()
 	var khan_fell := boss != null and boss.dead
 	_reap()
 	if khan_fell:
@@ -302,6 +306,10 @@ func score_combo(id: String, pos: Vector2, points: int) -> void:
 # --- Реакции статусов ---
 
 func ignite(e: Enemy) -> void:
+	if e.kind == "imp":
+		# Порох вспыхивает, даже если сам удар уже убил шайтана.
+		e.primed = true
+		return
 	if e.dead:
 		return
 	if e.chill_t > 0.0:
@@ -364,8 +372,59 @@ func impact(a: Enemy, b: Enemy) -> void:
 		b.stun_t = maxf(b.stun_t, 0.4)
 	a.push_vel *= 0.6
 	score_combo("SPREAD" if spread and id == "IMPACT" else id, b.position, 12)
+	for e: Enemy in [a, b]:
+		if e.kind == "imp":
+			e.primed = true
 	if spread:
 		ignite(b if a.burn_t > 0.0 else a)
+
+## Взрыв шайтана. Вызванный игроком бьёт только врагов, свой собственный ещё и героя.
+func blast(src: Enemy, by_hero: bool) -> void:
+	if src.blown:
+		return
+	src.blown = true
+	src.dead = true
+	ring(src.position, Enemy.BLAST_R * 1.2, Color("f2c14e"))
+	burst(src.position, Color("e0523f"), 26)
+	burst(src.position, Color("fff0a8"), 10)
+	shake(6.0)
+	Sfx.play("boom")
+	if by_hero:
+		score_combo("POWDER", src.position, 20)
+	elif hero.position.distance_to(src.position) < Enemy.BLAST_R + hero.radius * 0.5:
+		hurt_hero(15.0)
+	for e in enemies:
+		if e == src or e.dead or e.position.distance_to(src.position) > Enemy.BLAST_R + e.radius:
+			continue
+		hit(e, 34.0 * (mods.dmg if by_hero else 1.0))
+		if by_hero:
+			crack(e, 2)
+			ignite(e)
+			e.launch(src.position.direction_to(e.position) * 420.0)
+
+## Подожжённые шайтаны взрываются по цепочке, пока есть кому.
+func _step_powder() -> void:
+	var again := true
+	while again:
+		again = false
+		for e in enemies:
+			if e.primed and not e.blown:
+				blast(e, true)
+				again = true
+
+## Бубен шамана лечит раненых рядом. Возвращает false, если лечить некого.
+func heal_pack(src: Enemy) -> bool:
+	var any := false
+	for e in enemies:
+		if e.dead or e is Boss or e.hp >= e.max_hp or e.position.distance_to(src.position) > Enemy.HEAL_R:
+			continue
+		any = true
+		e.hp = minf(e.max_hp, e.hp + 20.0)
+		text(e.position + Vector2(0, -e.radius - 18), "+20", Color("9fd86b"), 16)
+	if any:
+		ring(src.position, Enemy.HEAL_R, Color("8fbf5a"))
+		Sfx.play("drum", 1.5)
+	return any
 
 func trample(brute: Enemy) -> void:
 	for e in enemies:
@@ -612,6 +671,11 @@ func _step_shots(delta: float) -> void:
 				particle(s.pos, Vector2(0, -30), Color("ff9a3d"), 0.3)
 			for e in enemies:
 				if not gone and not e.dead and e not in s.seen and e.position.distance_to(s.pos) < e.radius + 7.0:
+					if e.blocks(s.vel):
+						hit(e, s.dmg * 0.1)
+						burst(s.pos, Color("f2c14e"), 4)
+						gone = true
+						continue
 					hit(e, s.dmg)
 					if s.fire:
 						ignite(e)

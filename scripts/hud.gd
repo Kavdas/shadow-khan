@@ -57,8 +57,10 @@ func _draw() -> void:
 	_text(Vector2(930, 48), tr("SCORE") % world.score, 22, GOLD, 300, HORIZONTAL_ALIGNMENT_RIGHT)
 	if boss and not boss.dead:
 		_boss(boss)
-	elif world.wave < Data.BOSS_WAVE:
+	elif lesson < 4:
 		_lesson(names)
+	elif world.wave_t < 10.0 and Data.NEWCOMER.has(world.wave):
+		_hint(tr("NEW_" + Data.NEWCOMER[world.wave]))
 	var low := h.hp <= h.max_hp * 0.3
 	_bar(Rect2(50, 640, 336, 36), h.hp / h.max_hp, Color("5e1a2b") if low else Color("12464f"), Color("a32a35") if low else Color("1f8a84"), Color("e0523f") if low else Color("5fd6b8"))
 	_text(Vector2(50, 666), "%d / %d" % [ceili(h.hp), roundi(h.max_hp)], 22, CREAM, 336, HORIZONTAL_ALIGNMENT_CENTER)

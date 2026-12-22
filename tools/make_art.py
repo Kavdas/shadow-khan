@@ -225,6 +225,47 @@ def khan(step, kneel=0):
     return outline(p.im)
 sheet([khan(i) for i in range(4)] + [khan(0, 7)], "khan")
 
+# ---------- Щитоносец, шаман, шайтан, волк ----------
+def recolor(rows, **m): return ["".join(m.get("_" + c, c) for c in r) for r in rows]
+GUARD = recolor(RAIDER, _e="5", _f="6", _g="7", _y=".", _z=".", _c="b"); GUARD[0] = ".........c.........."; GUARD[1] = ".........cc........."; GUARD[2] = ".........bb........."
+walker(GUARD, "guard", legs("x", "y", "u"))
+SHAMAN = recolor(ARCHER, _l="3", _m="8", _n="9", _y=".", _z=".")
+SHAMAN[0] = "..w..w.......w..w..."; SHAMAN[1] = "..ww.w.......w.ww..."; SHAMAN[2] = "...wvw.888...wvw...."; SHAMAN[3] = "....vv88998.vv......"; SHAMAN[4] = ".....v889998v......."
+SHAMAN[7] = ".....38bcccb8......."; SHAMAN[8] = ".....38ckckc8......."; SHAMAN[9] = "......3bcccb8......."
+walker(SHAMAN, "shaman", legs("x", "y", "z"))
+IMP = """
+..w........w..
+..vw......wv..
+...vff..ffv...
+...fgggggff...
+..fgccggccgf..
+..fgckggkcgf..
+..efgggggggf..
+..efwkwkwkge..
+...effggffe...
+....zyyyyz....
+...zyzzzyyx...
+..fyzzcczyyxf.
+..fyzcddczyx..
+...yzzcczyyx..
+....yyyyyxx...
+.....xxxxx....""".strip("\n").split("\n")
+def imp(i):
+    im = new(16, 20); im.paste(ascii_img(IMP, 16), (1, 0 if i % 2 else 1)); d = ImageDraw.Draw(im); o = [0, 2, 0, -1][i]
+    for x, k in ((5, o), (9, -o)): d.line([(x, 16), (x + k, 18)], fill=PAL["f"], width=2)
+    im.putpixel((13, 8 - i % 2), PAL["d"]); im.putpixel((12, 9 - i % 2), PAL["g"]); return outline(im)
+sheet([imp(i) for i in range(4)], "imp")
+def wolf(i):
+    p = Pen(38, 25); b = [0, -1, 0, 1][i]; st = [0, 5, 1, -4][i]
+    for x, k, c in ((11, -st, "5"), (26, st, "5"), (13, st, "6"), (28, -st, "6")): p.line([(x, 14 + b), (x + k / 2, 19), (x + k, 23)], c, 3)
+    p.poly([(8, 9 + b), (2, 5 + b), (0, 8 + b), (3, 12 + b), (9, 14 + b)], "6"); p.line([(1, 7 + b), (6, 9 + b)], "u")
+    p.shade([(7, 9 + b), (14, 7 + b), (24, 6 + b), (30, 9 + b), (29, 16 + b), (19, 17 + b), (9, 16 + b)], "56uu", 34, 4)
+    p.line([(9, 8 + b), (16, 5 + b), (24, 4 + b), (28, 5 + b)], "v", 2)
+    for x in (12, 16, 20, 24): p.dot(x, 4 + b + (x < 15) * 2, "w")
+    p.poly([(25, 5 + b), (28, 1 + b), (30, 4 + b), (33, 5 + b), (37, 9 + b), (36, 12 + b), (30, 13 + b), (26, 11 + b)], "u"); p.poly([(27, 0 + b), (30, 4 + b), (27, 5 + b)], "6"); p.line([(31, 11 + b), (36, 11 + b)], "k"); p.dot(33, 12 + b, "w"); p.dot(35, 12 + b, "w"); p.dot(37, 9 + b, "k"); p.dot(32, 7 + b, "c"); p.dot(33, 7 + b, "d")
+    return outline(p.im)
+sheet([wolf(i) for i in range(4)], "wolf")
+
 # ---------- Оружие: рисуется остриём вправо ----------
 def save(im, n): im.save(f"{OUT}/{n}.png")
 save(outline(ascii_img(["...bc.......", ".....zz.....", "......zy....", ".......zy...", "........zy..", "........zz..", "........cb..", "........cb..", "........zz..", "........zy..", ".......zy...", "......zy....", ".....zz.....", "...bc......."])), "bow")
@@ -234,6 +275,11 @@ for x in (4, 14, 24): g.line([(x, 6), (x, 9)], "c")
 g.poly([(34, 7), (38, 2), (46, 1), (51, 6), (44, 9), (36, 10)], "o"); g.poly([(36, 8), (44, 8), (50, 6), (44, 10), (36, 11)], "n"); g.line([(38, 2), (46, 1), (51, 6)], "w"); g.poly([(33, 5), (36, 5), (36, 11), (33, 11)], "b"); g.line([(35, 11), (34, 14)], "g", 2)
 save(outline(g.im), "glaive")
 save(outline(ascii_img(["............c..", "gw..........cc.", "wgzzzzzzzzzzcdd", "gw..........cc.", "............c.."])), "arrow")
+p = Pen(15, 21); p.shade([(1, 2), (7, 0), (13, 2), (14, 12), (7, 20), (0, 12)], "efff", 14, 0); p.line([(1, 2), (7, 0), (13, 2), (14, 12), (7, 20), (0, 12), (1, 2)], "b"); p.line([(7, 2), (7, 18)], "a"); p.line([(2, 9), (12, 9)], "a"); p.ball(7, 9, 3, 3, "abcd")
+save(outline(p.im), "shield")
+save(outline(ascii_img(["..............vw..", "..............vvw.", "zyzzzzzzzzzzzzcvww", "..............vvw.", "..............vw.."])), "spear")
+p = Pen(15, 15); p.ball(7, 7, 7, 7, "yzrr"); p.d.ellipse([0, 0, 14, 14], outline=PAL["a"]); p.line([(7, 3), (7, 11)], "f"); p.line([(3, 7), (11, 7)], "f"); p.dot(7, 7, "c")
+save(outline(p.im), "drum")
 save(outline(ascii_img(["..bcc...", ".b...c..", "......c.", "......c.", "bcccccd.", "......c.", "......c.", ".b...c..", "..bcc..."])), "hookhead")
 
 # ---------- Огонь: 6 кадров, языки с ядром ----------
