@@ -31,6 +31,15 @@
 4. Дай ссылку 5–10 знакомым. Черновик виден только тебе, поэтому для них выбери Restricted с паролем или сразу Public.
 5. Когда всё в порядке, переключи на Public.
 
+## Оформление страницы
+
+Страница: https://kavdas.itch.io/shadow-khan. Кнопка Edit theme вверху страницы:
+
+- BG `#120c1c`, BG 2 `#221a33`, Text `#f5ecd8`, Link и Headers `#f2c14e`, Buttons `#a32a35`
+- Background: `itch/page_bg.png` (повтор), Embed BG: `itch/embed_bg.png`
+
+Картинки собирает `python3 tools/make_itch_theme.py`.
+
 ## Описание на английском
 
 Вставь в поле Description:
