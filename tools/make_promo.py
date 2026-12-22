@@ -27,6 +27,9 @@ if len(sys.argv) > 1:
     colors = re.findall(r'"\w": "([0-9a-f]{6})"', open(f"{R}/tools/make_art.py").read())
     base = strip.quantize(255 - len(colors)).getpalette()[: (255 - len(colors)) * 3]
     pal = Image.new("P", (1, 1)); pal.putpalette(base + [int(c[i:i + 2], 16) for c in colors for i in (0, 2, 4)])
-    q = [f.quantize(palette=pal, dither=0) for f in fr]
-    q[0].save(f"{R}/itch/gameplay.gif", save_all=True, append_images=q[1:], duration=67, loop=0, optimize=True)
-    print("кадров", len(fr), "размер, КБ", os.path.getsize(f"{R}/itch/gameplay.gif") // 1024)
+    # itch.io ждёт GIF до 3 МБ: прореживаем кадры, пока не уложимся, скорость показа та же.
+    for step in range(1, 6):
+        q = [f.quantize(palette=pal, dither=0) for f in fr[::step]]
+        q[0].save(f"{R}/itch/gameplay.gif", save_all=True, append_images=q[1:], duration=67 * step, loop=0, optimize=True)
+        if os.path.getsize(f"{R}/itch/gameplay.gif") < 3_000_000: break
+    print("кадров", len(q), "размер, КБ", os.path.getsize(f"{R}/itch/gameplay.gif") // 1024)
