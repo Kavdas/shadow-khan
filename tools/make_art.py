@@ -22,6 +22,8 @@ PAL = {k: rgb(v) for k, v in {
     "1": "3f7fd0", "2": "8fdcff",
     "3": "16262b", "4": "20393a", "8": "2f5145", "9": "4f6f4a", "0": "8f8748",
     "A": "18233a", "B": "263a56", "C": "3f5d7a", "D": "86a9bd", "E": "1d141f", "F": "2b1c28", "G": "42272f",
+    "H": "0f2630", "I": "173a42", "J": "24555a", "K": "1c1430", "L": "2a1e42", "M": "3d2d58", "N": "241614", "O": "3b221a", "P": "5a3524",
+    "Q": "1a2027", "R": "2a333b", "S": "414d55", "T": "140d22", "U": "221a3c", "V": "38305e", "W": "220d16", "X": "381423", "Y": "541d30",
 }.items()}
 CLEAR = (0, 0, 0, 0)
 BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
@@ -476,6 +478,203 @@ def stone(step, kneel=0):
     p.line([(21, 3 + b), (25, 1 + b)], "9"); p.dot(27, 1 + b, "0"); p.dot(22, 5 + b, "8")
     return outline(p.im)
 
+# ---------- Боссы второго акта: змей Айдахар, Албасты и одноглазый дэв ----------
+def tube(p, pts, r0, r1, tones, belly=None):
+    """Чешуйчатое тело: шары вдоль ломаной, от толстого к тонкому."""
+    n = 60
+    for i in range(n + 1):
+        k = i / n * (len(pts) - 1); a = min(int(k), len(pts) - 2); f = k - a; f = f * f * (3 - 2 * f)
+        x = pts[a][0] + (pts[a + 1][0] - pts[a][0]) * f; y = pts[a][1] + (pts[a + 1][1] - pts[a][1]) * f; r = r0 + (r1 - r0) * i / n
+        p.ball(x, y, r, r, tones)
+        if belly and i % 3 == 0: p.line([(x - r * 0.1, y + r * 0.45), (x + r * 0.5, y + r * 0.6)], belly)
+        if i % 5 == 2: p.dot(x - r * 0.3, y - r * 0.4, tones[-1]); p.dot(x + r * 0.2, y - r * 0.1, tones[0])
+
+def lit(p, pts, tones, a, b): p.shade(pts, tones, min(a, b), max(a, b))
+
+def aidahar(step, kneel=0):
+    p = Pen(84, 72); s = [0, 2, 0, -2][step]; b = [0, 1, 0, -1][step] + kneel; h = kneel * 2
+    tube(p, [(4, 58 - s), (16, 65), (34, 62 + s / 2), (52, 66), (68, 60 + s / 2), (74, 51)], 2, 8, "hhij", "0")       # хвост и нижнее кольцо
+    tube(p, [(74, 51), (62, 43 + s / 2), (40, 46), (22, 50), (16, 40 + s / 2)], 8.5, 9, "hhij", "0")                        # среднее кольцо
+    tube(p, [(16, 41), (22, 30 + b), (36, 28 + b), (46, 20 + b + h / 2), (56, 14 + b + h)], 9, 7, "hiij", "9")              # шея
+    for i, (x, y) in enumerate([(12, 32), (18, 22), (28, 18), (38, 14), (47, 6)]):                                          # гребень
+        y += b + (h / 2 if i > 2 else 0); p.poly([(x - 2, y + 7), (x + 5, y + 6), (x - 3, y - 3)], "b"); p.line([(x - 3, y - 3), (x + 3, y + 5)], "c")
+    y = 12 + b + h
+    lit(p, [(48, y - 5), (60, y - 9), (70, y - 4), (82, y + 2), (82, y + 5), (68, y + 7), (54, y + 9), (48, y + 5)], "hijj", 84, 44)  # голова
+    p.poly([(56, y + 8), (80, y + 6), (76, y + 11), (60, y + 13)], "h"); p.poly([(60, y + 6), (80, y + 5), (77, y + 8), (62, y + 9)], "e")
+    for x in (63, 67, 71, 75, 79): p.line([(x, y + 6), (x, y + 8)], "w")
+    for x in (66, 73): p.dot(x, y + 9, "w")
+    for q in ([(52, y - 4), (44, y - 9), (34, y - 9), (28, y - 13)], [(57, y - 7), (50, y - 14), (42, y - 15), (38, y - 19)]):                    # рога
+        p.line(q, "v", 3); p.line([(a, c - 1) for a, c in q], "w")
+    p.line([(62, y - 3), (68, y - 1)], "k", 2); p.line([(63, y - 2), (67, y - 1)], "c"); p.dot(66, y - 1, "g"); p.dot(80, y + 1, "k"); p.line([(58, y - 6), (68, y - 4)], "j")
+    p.line([(56, y + 12), (52, y + 18 + s), (55, y + 24)], "0"); p.line([(61, y + 13), (60, y + 19), (63, y + 23 + s)], "0")                 # борода
+    lit(p, [(26, 21 + b), (31, 20 + b), (36, 37 + b), (30, 38 + b)], "abcd", 38, 24)                                                         # золотое ожерелье
+    for k in (24, 29, 34): p.dot(29 + (k - 24) // 4, k + b, "g")
+    return outline(p.im)
+sheet([aidahar(i) for i in range(4)] + [aidahar(0, 9)], "aidahar")
+
+def albasty(step, kneel=0):
+    p = Pen(60, 72); b = [0, 1, 0, -1][step] + kneel; w = [0, 2, 0, -2][step]
+    # волосы до земли: медно-золотые пряди
+    for i, x in enumerate(range(6, 56, 4)):
+        top = 16 + abs(x - 30) // 4 + b; end = 62 + (i * 5) % 8
+        p.poly([(24 + (x - 30) * 0.35, top), (32 + (x - 30) * 0.35, top), (x + 4 + w * (i % 2), end), (x - 1 + w * (i % 2), end)], "ab"[i % 2]); p.line([(28 + (x - 30) * 0.35, top + 4), (x + 1 + w * (i % 2), end - 3)], "c" if i % 3 else "b")
+    # рваное платье и тёмный пояс
+    lit(p, [(21, 30 + b), (39, 30 + b), (42, 48), (46, 66), (40, 63), (36, 69), (30, 64), (25, 69), (20, 63), (14, 66), (18, 48)], "KLMm", 50, 10)
+    for x0, x1 in ((24, 19), (30, 30), (36, 41)): p.line([(x0, 46), (x1, 62)], "K")
+    p.line([(19, 44 + b / 2), (41, 44 + b / 2)], "a", 2); p.dot(30, 44 + b / 2, "g"); p.dot(26, 44 + b / 2, "c"); p.dot(34, 44 + b / 2, "c")
+    # руки с медными когтями
+    for s in (-1, 1):
+        r = 0 if not kneel else 6
+        q = [(30 + s * 9, 32 + b), (30 + s * 17, 38 + b + r), (30 + s * 21, 30 + b + r + w * s)]
+        p.line(q, "v", 4); p.line(q, "w", 2); hx, hy = q[2]
+        for k in (-4, -1, 2, 5): p.line([(hx + k * 0.5, hy), (hx + s * 2 + k * 0.9, hy - 6)], "a"); p.dot(hx + s * 2 + k * 0.9, hy - 6, "c"); p.dot(hx + s + k * 0.9, hy - 7, "c")
+    # лицо в тени волос
+    p.ball(30, 20 + b, 8, 9.5, "uvww"); p.poly([(21, 20 + b), (22, 10 + b), (30, 7 + b), (38, 10 + b), (39, 20 + b), (36, 14 + b), (30, 12 + b), (24, 14 + b)], "b")
+    p.line([(22, 11 + b), (30, 8 + b), (37, 11 + b)], "d"); p.line([(22, 14 + b), (20, 30 + b)], "c", 2); p.line([(38, 14 + b), (40, 30 + b)], "b", 2)
+    for x in (25, 32): p.line([(x, 20 + b), (x + 3, 20 + b)], "k", 2); p.dot(x + 1 + (x > 30), 20 + b, "g")
+    p.line([(27, 26 + b), (33, 26 + b)], "e"); p.dot(28, 27 + b, "w"); p.dot(32, 27 + b, "w"); p.dot(30, 23 + b, "u")
+    p.line([(23, 12 + b), (37, 12 + b)], "i"); p.dot(30, 13 + b, "j"); p.dot(26, 13 + b, "c"); p.dot(34, 13 + b, "c")
+    return outline(p.im)
+sheet([albasty(i) for i in range(4)] + [albasty(0, 7)], "albasty")
+
+def dev(step, kneel=0):
+    p = Pen(68, 74); b = [0, 1, 0, 1][step] + kneel; w = [0, 3, 0, -3][step] if not kneel else 0
+    for x, o in ((20, w), (37, -w)):
+        up = max(0, o); lit(p, [(x, 52), (x + 12, 52), (x + 13, 69 - up), (x - 2, 69 - up)], "NOPq", x + 14, x - 4); p.line([(x - 2, 69 - up), (x + 13, 69 - up)], "k", 2); p.line([(x - 1, 62 - up), (x + 12, 62 - up)], "b")
+    lit(p, [(12, 24 + b), (56, 24 + b), (59, 42 + b), (50, 58), (18, 58), (9, 42 + b)], "OPqqr", 62, 4)                         # торс
+    p.line([(22, 33 + b), (32, 35 + b)], "P"); p.line([(36, 35 + b), (46, 33 + b)], "O"); p.line([(34, 28 + b), (34, 40 + b)], "P")
+    lit(p, [(22, 36 + b), (46, 36 + b), (50, 64), (18, 64)], "xyz", 52, 16)                                                      # фартук кузнеца
+    p.line([(22, 36 + b), (16, 25 + b)], "y", 2); p.line([(46, 36 + b), (52, 25 + b)], "x", 2); p.line([(17, 48 + b), (51, 48 + b)], "a", 3); p.ball(34, 49 + b, 4.5, 4, "abcd")
+    for x, y in ((26, 56), (40, 59), (31, 61)): p.dot(x, y, "g"); p.dot(x + 1, y, "c")
+    for s in (-1, 1):
+        cx = 34 + s * 24; y = 29 + b
+        p.ball(cx, y, 8.5, 8, "OPqr" if s < 0 else "NOPq"); lit(p, [(cx - 5, y + 5), (cx + 5, y + 5), (cx + 6, y + 18), (cx - 6, y + 18)], "NOPq", cx + 8, cx - 7); p.line([(cx - 6, y + 14), (cx + 6, y + 14)], "b", 3); p.line([(cx - 6, y + 13), (cx + 4, y + 13)], "c"); p.ball(cx, y + 23, 7, 6, "OPqr" if s < 0 else "NOPq")
+        p.line([(cx - 4, y - 7), (cx + 3, y - 7)], "b"); p.poly([(cx - 2, y - 7), (cx + s * 3, y - 14), (cx + 3, y - 7)], "v")
+    lit(p, [(20, 12 + b), (24, 5 + b), (44, 5 + b), (48, 12 + b), (47, 25 + b), (41, 32 + b), (27, 32 + b), (21, 25 + b)], "OPqqr", 52, 14)       # голова
+    for s in (-1, 1):
+        q = [(34 + s * 11, 9 + b), (34 + s * 19, 7 + b), (34 + s * 21, -1 + b), (34 + s * 16, 3 + b), (34 + s * 9, 4 + b)]; p.poly(q, "v"); p.line(q[:3], "u"); p.line(q[2:], "w"); p.line([(34 + s * 13, 4 + b), (34 + s * 13, 9 + b)], "c")
+    p.line([(25, 11 + b), (43, 11 + b)], "O", 3); p.ball(34, 17 + b, 7, 5.5, "vwww"); p.ball(34, 17 + b, 3.6, 4, "fgcc"); p.dot(34, 17 + b, "k"); p.line([(34, 15 + b), (34, 19 + b)], "k"); p.d.arc([26, 10 + b, 42, 24 + b], 180, 360, fill=PAL["N"], width=2)
+    p.line([(27, 26 + b), (41, 26 + b)], "k", 2); p.poly([(28, 27 + b), (31, 27 + b), (29, 21 + b)], "w"); p.poly([(37, 27 + b), (40, 27 + b), (39, 21 + b)], "w"); p.line([(31, 23 + b), (37, 23 + b)], "O")
+    p.poly([(26, 29 + b), (42, 29 + b), (38, 38 + b), (34, 41 + b), (30, 38 + b)], "x"); p.line([(30, 31 + b), (32, 37 + b)], "y"); p.line([(37, 31 + b), (36, 37 + b)], "y"); p.dot(34, 38 + b, "c")
+    return outline(p.im)
+sheet([dev(i) for i in range(4)] + [dev(0, 7)], "dev")
+
+# Боссы третьего акта: железноухий Шойынкулак, тень героя и Жалмауыз Кемпир
+def iron(step, kneel=0):
+    p = Pen(72, 74); b = [0, 1, 0, 1][step] + kneel; w = [0, 3, 0, -3][step] if not kneel else 0
+    for x, o in ((22, w), (39, -w)):
+        up = max(0, o); lit(p, [(x, 52), (x + 12, 52), (x + 13, 69 - up), (x - 2, 69 - up)], "QRSu", x - 4, x + 14); p.line([(x - 1, 60 - up), (x + 12, 60 - up)], "Q"); p.dot(x + 2, 64 - up, "v"); p.dot(x + 9, 64 - up, "u")
+    lit(p, [(14, 25 + b), (58, 25 + b), (60, 42 + b), (52, 58), (20, 58), (12, 42 + b)], "QRSSuv", 8, 64)              # панцирь
+    for x in (24, 36, 48): p.line([(x, 27 + b), (x, 56)], "Q"); p.line([(x + 1, 27 + b), (x + 1, 56)], "u")
+    for y in (31, 39):
+        for x in (18, 30, 42, 54): p.dot(x, y + b, "w"); p.dot(x + 1, y + 1 + b, "Q")
+    p.line([(13, 49 + b), (59, 49 + b)], "e", 4); p.line([(13, 47 + b), (59, 47 + b)], "f"); p.ball(36, 49 + b, 4.5, 4, "abcd")
+    for q in ([(28, 34 + b), (31, 37 + b), (29, 42 + b)], [(46, 33 + b), (44, 40 + b), (47, 44 + b)]): p.line(q, "g"); p.dot(*q[1], "c")   # трещины с жаром
+    for s in (-1, 1):
+        cx = 36 + s * 25; y = 30 + b
+        p.ball(cx, y, 9, 8, "RSuvw" if s < 0 else "QRSu"); lit(p, [(cx - 5, y + 5), (cx + 5, y + 5), (cx + 6, y + 18), (cx - 6, y + 18)], "QRSu", cx - 7, cx + 8); p.line([(cx - 6, y + 12), (cx + 6, y + 12)], "a", 2); p.ball(cx, y + 23, 7, 6, "RSuv" if s < 0 else "QRSu")
+        for k in (-4, 1): p.poly([(cx + k, y - 6), (cx + k + 2, y - 13), (cx + k + 4, y - 6)], "v")
+    lit(p, [(25, 10 + b), (29, 5 + b), (43, 5 + b), (47, 10 + b), (46, 26 + b), (41, 32 + b), (31, 32 + b), (26, 26 + b)], "qqryz", 20, 52)  # лицо
+    for s in (-1, 1):                                                                                                                     # чугунные уши
+        lit(p, [(36 + s * 11, 9 + b), (36 + s * 26, 2 + b), (36 + s * 28, 12 + b), (36 + s * 22, 22 + b), (36 + s * 11, 22 + b)], "QRSu", 6, 66); p.line([(36 + s * 14, 12 + b), (36 + s * 23, 8 + b), (36 + s * 22, 15 + b), (36 + s * 15, 18 + b)], "Q", 2); p.line([(36 + s * 11, 9 + b), (36 + s * 26, 2 + b)], "v"); p.dot(36 + s * 25, 18 + b, "c"); p.dot(36 + s * 25, 20 + b, "b")
+    lit(p, [(24, 12 + b), (27, 4 + b), (36, 1 + b), (45, 4 + b), (48, 12 + b)], "RSuv", 20, 50); p.line([(24, 12 + b), (48, 12 + b)], "b", 2); p.poly([(34, 2 + b), (36, -4 + b), (38, 2 + b)], "g")
+    for x in (29, 38): p.line([(x, 17 + b), (x + 4, 17 + b)], "k", 2); p.dot(x + 2, 17 + b, "c")
+    p.line([(29, 14 + b), (33, 15 + b)], "x"); p.line([(43, 14 + b), (39, 15 + b)], "x"); p.line([(36, 17 + b), (36, 22 + b)], "q", 2)
+    p.poly([(29, 24 + b), (43, 24 + b), (42, 34 + b), (36, 39 + b), (30, 34 + b)], "x"); p.line([(33, 25 + b), (39, 25 + b)], "e")
+    for x in (32, 36, 40): p.line([(x, 28 + b), (x, 34 + b)], "y")
+    return outline(p.im)
+sheet([iron(i) for i in range(4)] + [iron(0, 7)], "iron")
+
+def epx(im):
+    """Удвоение пикселей со сглаженными ступеньками, без новых цветов."""
+    g = lambda x, y: im.getpixel((min(max(x, 0), im.width - 1), min(max(y, 0), im.height - 1))); r = new(im.width * 2, im.height * 2)
+    for y in range(im.height):
+        for x in range(im.width):
+            P, A, B, C, D = g(x, y), g(x, y - 1), g(x + 1, y), g(x - 1, y), g(x, y + 1); q = [P] * 4
+            if C == A and C != D and A != B: q[0] = A
+            if A == B and A != C and B != D: q[1] = B
+            if D == C and D != B and C != A: q[2] = C
+            if B == D and B != A and D != C: q[3] = D
+            for i in range(4): r.putpixel((x * 2 + i % 2, y * 2 + i // 2), q[i])
+    return r
+def shadow(src, name):
+    """Тень героя: его же фигура вдвое крупнее, из ночи, с горящими глазами и короной теней."""
+    ims = []; sh = Image.open(f"{OUT}/{src}.png").convert("RGBA"); w, h = sh.width // 4, sh.height // 2
+    for f, drop in ((0, 0), (1, 0), (2, 0), (3, 0), (0, 5)):
+        big = epx(sh.crop((f * w, 0, f * w + w, h))); o = new(big.width + 8, big.height + 12); eyes = []
+        for y in range(big.height):
+            for x in range(big.width):
+                p = big.getpixel((x, y))
+                if p[3]:
+                    l = (p[0] * 0.3 + p[1] * 0.6 + p[2] * 0.1) / 255 + (bay(x, y) - 0.5) * 0.14 - y / big.height * 0.12
+                    yy = y + 12 + drop
+                    if p == PAL["k"]: o.putpixel((x + 4, min(yy, o.height - 1)), PAL["k"])
+                    elif yy < o.height: o.putpixel((x + 4, yy), PAL["T" if l < 0.16 else "l" if l < 0.34 else "V" if l < 0.55 else "m" if l < 0.8 else "n"])
+        d = ImageDraw.Draw(o); cx = o.width // 2; top = o.getbbox()[1]; ey = 12 + drop + int(big.height * (0.31 if src != "hero_batyr" else 0.33))
+        for x in (cx - 6, cx + 2): d.rectangle([x, ey, x + 3, ey + 1], fill=PAL["g"]); d.point((x + 1, ey), fill=PAL["d"])
+        for x, k in ((cx - 9, 6), (cx - 4, 9), (cx + 1, 11), (cx + 6, 9), (cx + 11, 6)): d.polygon([(x - 2, top + 5), (x + 2, top + 5), (x, top + 5 - k)], fill=PAL["n"]); d.point((x, top + 5 - k), fill=PAL["o"])
+        o = outline(o, pad=0); rim = o.copy()   # светящийся край, чтобы тень читалась на тёмной земле
+        for y in range(o.height):
+            for x in range(o.width):
+                if not o.getpixel((x, y))[3] and any(0 <= x + a < o.width and 0 <= y + b < o.height and o.getpixel((x + a, y + b))[3] for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))): rim.putpixel((x, y), PAL["o"])
+        ims.append(rim)
+    sheet(ims, name)
+for src, name in (("hero", "bow"), ("hero_aisulu", "knives"), ("hero_baksy", "staff"), ("hero_batyr", "mace"), ("hero_otshy", "pot"), ("hero_barys", "claws")): shadow(src, "shadow_" + name)
+
+def kempir(step, kneel=0, heads=7):
+    p = Pen(100, 86); b = [0, 1, 0, -1][step] + kneel; w = [0, 1, 0, -1][step]
+    hem = [(14, 78), (20 + w, 84), (27, 79), (34 + w, 85), (42, 80), (50, 84), (58 + w, 80), (66, 85), (73 + w, 79), (80, 84), (86, 77)]
+    lit(p, [(34, 38 + b), (66, 38 + b), (78, 56)] + hem[::-1] + [(22, 56)], "TWXYe", 90, 8)                                        # лохмотья
+    for x0, x1 in ((34, 24), (42, 38), (58, 62), (66, 76)): p.line([(x0, 60), (x1, 78)], "W")
+    glow = {7: "efg", 4: "fgbc", 1: "gbcdw"}[heads]                                                                                # солнце в животе
+    p.ball(50, 58 + b / 2, 13, 12, glow[::-1]); p.d.ellipse([36, 45 + b / 2, 64, 71 + b / 2], outline=PAL["k"])
+    for i in range(12): a = i / 12 * math.tau; p.line([(50 + math.cos(a) * 9, 58 + b / 2 + math.sin(a) * 8), (50 + math.cos(a) * 12, 58 + b / 2 + math.sin(a) * 11)], "a" if heads > 1 else "g")
+    for s in (-1, 1):
+        for k in range(3): p.line([(50, 46 + k * 8 + b / 2), (50 + s * 9, 47 + k * 8 + b / 2), (50 + s * 14, 52 + k * 8 + b / 2)], "v"); p.dot(50 + s * 9, 46 + k * 8 + b / 2, "w")
+        q = [(50 + s * 17, 42 + b), (50 + s * 33, 52 + b), (50 + s * 41, 42 + b + w * s)]; p.line(q, "9", 5); p.line(q, "0", 2); hx, hy = q[2]        # руки
+        for k in (-5, -1, 3): p.poly([(hx + k - 1, hy), (hx + k + 2, hy), (hx + k * 1.7 + s * 2, hy - 11)], "v"); p.dot(hx + k * 1.7 + s * 2, hy - 11, "w")
+    def head(x, y, r, big=0):
+        p.ball(x, y, r, r * 1.1, "8990" if not big else "89900"); p.poly([(x - r, y), (x - r - 1, y - r), (x, y - r * 1.7), (x + r + 1, y - r), (x + r, y), (x + r * 0.5, y - r * 0.7), (x - r * 0.5, y - r * 0.7)], "u"); p.line([(x - r - 1, y - r), (x - r, y + r)], "v"); p.line([(x + r + 1, y - r), (x + r, y + r)], "6"); p.line([(x - 2, y - r * 1.4), (x - r * 0.6, y - r * 0.8)], "v")
+        e = 2 if big else 1
+        for s in (-1, 1): p.line([(x + s * r * 0.45 - e / 2, y - 1), (x + s * r * 0.45 + e / 2, y - 1)], "c", 1 + big); p.dot(x + s * r * 0.45, y - 1, "g")
+        p.line([(x, y), (x + 1, y + r * 0.35)], "8", 1 + big); p.line([(x - r * 0.55, y + r * 0.6), (x + r * 0.55, y + r * 0.6)], "k", 1 + big); p.dot(x - r * 0.3, y + r * 0.6, "w"); p.dot(x + r * 0.4, y + r * 0.6, "w")
+    side = [(-1, 14, 30, 5.5), (1, 14, 30, 5.5), (-1, 26, 22, 5), (1, 26, 22, 5), (-1, 38, 32, 4.6), (1, 38, 32, 4.6)]
+    for i, (s, dx, y, r) in enumerate(side[::-1]):
+        i = 5 - i; x = 50 + s * dx; y += b + (w if i % 2 else -w)
+        if i < heads - 1: p.line([(50 + s * 8, 42 + b), (50 + s * dx * 0.7, y + 12), (x, y + 3)], "8", 4); p.line([(50 + s * 8, 41 + b), (50 + s * dx * 0.7 - 1, y + 11), (x - 1, y + 3)], "9"); head(x, y, r)
+        else: p.line([(50 + s * 8, 42 + b), (50 + s * dx * 0.55, 38 + b), (50 + s * dx * 0.7, 46 + b)], "8", 4); p.dot(50 + s * dx * 0.7, 47 + b, "g"); p.dot(50 + s * dx * 0.7, 48 + b, "f")                              # погасшая шея
+    p.line([(50, 42 + b), (50, 28 + b)], "9", 9); head(50, 20 + b, 10, 1); p.line([(41, 11 + b), (59, 11 + b)], "b", 2)
+    for x, k in ((42, 4), (46, 7), (50, 9), (54, 7), (58, 4)): p.line([(x, 10 + b), (x, 10 + b - k)], "c"); p.dot(x, 10 + b - k, "g")
+    for x in (40, 45, 50, 55, 60): p.dot(x, 42 + b + abs(x - 50) / -4, "w"); p.dot(x + 2, 43 + b + abs(x - 50) / -4, "v")
+    return outline(p.im)
+for name, n in (("kempir", 7), ("kempir_2", 4), ("kempir_3", 1)): sheet([kempir(i, 0, n) for i in range(4)] + [kempir(0, 6, n)], name)
+
+IRONCLAD = recolor(RAIDER, _e="Q", _f="S", _g="v", _y=".", _z=".", _c="v", _b="u", _5="Q"); IRONCLAD[0] = "........vvv........."; IRONCLAD[1] = ".......uvvvu........"; IRONCLAD[2] = "......uuvvvvu......."
+walker(IRONCLAD, "ironclad", legs("Q", "R", "u"))
+def moth(i):
+    p = Pen(18, 14); u = [0, 3, 6, 3][i]
+    for s in (-1, 1):
+        p.poly([(9, 7), (9 + s * 8, 1 + u), (9 + s * 7, 7 + u // 2), (9 + s * 3, 9)], "V"); p.line([(9, 7), (9 + s * 8, 1 + u)], "n"); p.dot(9 + s * 5, 5 + u // 2, "c"); p.poly([(9, 8), (9 + s * 5, 10), (9 + s * 2, 12)], "l")
+    p.line([(9, 5), (9, 11)], "v", 2); p.dot(8, 4, "g"); p.dot(10, 4, "g"); p.dot(7, 2, "v"); p.dot(11, 2, "v")
+    return outline(p.im)
+sheet([moth(i) for i in range(4)], "moth")
+
+# Змея и морок: мелкие враги второго акта
+def viper(i):
+    p = Pen(26, 24); s = [0, 1, 0, -1][i]
+    tube(p, [(2, 19 - s), (8, 21), (15, 19 + s), (21, 21), (22, 17)], 1, 3, "89j", "0"); tube(p, [(22, 17), (14, 15), (9, 13), (12, 8 + s / 2), (17, 5)], 3, 2.6, "89j", "0")
+    p.poly([(13, 1), (19, 1), (25, 5), (24, 7), (17, 9), (13, 7)], "9"); p.line([(14, 1), (19, 1), (24, 5)], "j"); p.dot(20, 4, "c"); p.dot(21, 4, "k"); p.poly([(11, 3), (14, 1), (14, 9), (11, 7)], "0"); p.line([(19, 8), (19, 9)], "w"); p.dot(25, 7 + i % 2, "g")
+    return outline(p.im)
+sheet([viper(i) for i in range(4)], "viper")
+def mirage(i):
+    p = Pen(24, 28); s = [0, 1, 0, -1][i]
+    for x, h in ((5, 24), (9, 27), (13, 25), (17, 27), (20, 23)): p.line([(x, 17), (x + (s if x % 4 == 1 else -s), h)], "K" if x % 2 else "M", 2)
+    lit(p, [(7, 11), (17, 11), (21, 21), (12, 24), (3, 21)], "KLMm", 24, 0); p.ball(12, 7, 6, 6.5, "KLMn"); p.ball(12, 8, 4, 4.6, "uvww")
+    p.dot(10, 7, "k"); p.dot(14, 7, "k"); p.dot(10, 8, "k"); p.dot(14, 8, "k"); p.line([(11, 11), (13, 11)], "e")
+    for q in ([(6, 13), (1, 16 + s), (0, 12 + s)], [(18, 13), (23, 16 - s), (23, 11 - s)]): p.line(q, "v"); p.dot(*q[2], "w")
+    return outline(p.im)
+sheet([mirage(i) for i in range(4)], "mirage")
+
 # ---------- Оружие: рисуется остриём вправо ----------
 def save(im, n): im.save(f"{OUT}/{n}.png")
 save(outline(ascii_img(["...bc.......", ".....zz.....", "......zy....", ".......zy...", "........zy..", "........zz..", "........cb..", "........cb..", "........zz..", "........zy..", ".......zy...", "......zy....", ".....zz.....", "...bc......."])), "bow")
@@ -484,6 +683,10 @@ g = Pen(52, 15); g.line([(0, 7), (36, 7)], "z", 2); g.line([(0, 8), (36, 8)], "y
 for x in (4, 14, 24): g.line([(x, 6), (x, 9)], "c")
 g.poly([(34, 7), (38, 2), (46, 1), (51, 6), (44, 9), (36, 10)], "o"); g.poly([(36, 8), (44, 8), (50, 6), (44, 10), (36, 11)], "n"); g.line([(38, 2), (46, 1), (51, 6)], "w"); g.poly([(33, 5), (36, 5), (36, 11), (33, 11)], "b"); g.line([(35, 11), (34, 14)], "g", 2)
 save(outline(g.im), "glaive")
+p = Pen(40, 19); p.line([(0, 9), (28, 9)], "z", 3); p.line([(0, 10), (28, 10)], "x")
+for x in (5, 13): p.line([(x, 8), (x, 10)], "c")
+p.shade([(25, 1), (38, 0), (39, 18), (25, 17)], "6uuv", 42, 22); p.line([(25, 1), (25, 17)], "a", 2); p.line([(31, 1), (31, 17)], "b"); p.line([(37, 2), (37, 16)], "g"); p.line([(38, 4), (38, 14)], "c")
+save(outline(p.im), "hammer")
 save(outline(ascii_img(["............c..", "gw..........cc.", "wgzzzzzzzzzzcdd", "gw..........cc.", "............c.."])), "arrow")
 p = Pen(15, 21); p.shade([(1, 2), (7, 0), (13, 2), (14, 12), (7, 20), (0, 12)], "efff", 14, 0); p.line([(1, 2), (7, 0), (13, 2), (14, 12), (7, 20), (0, 12), (1, 2)], "b"); p.line([(7, 2), (7, 18)], "a"); p.line([(2, 9), (12, 9)], "a"); p.ball(7, 9, 3, 3, "abcd")
 save(outline(p.im), "shield")
@@ -491,6 +694,14 @@ save(outline(ascii_img(["..............vw..", "..............vvw.", "zyzzzzzzzzz
 p = Pen(15, 15); p.ball(7, 7, 7, 7, "yzrr"); p.d.ellipse([0, 0, 14, 14], outline=PAL["a"]); p.line([(7, 3), (7, 11)], "f"); p.line([(3, 7), (11, 7)], "f"); p.dot(7, 7, "c")
 save(outline(p.im), "drum")
 save(outline(ascii_img(["..bcc...", ".b...c..", "......c.", "......c.", "bcccccd.", "......c.", "......c.", ".b...c..", "..bcc..."])), "hookhead")
+
+# ---------- Оружие героев ----------
+save(outline(ascii_img(["..cd.......", "...zc......", "....zy.....", ".....zy....", "......zy...", "......qzy..", ".......zy..", ".......cb..", ".......cbf.", ".......cb..", ".......zy..", "......qzy..", "......zy...", ".....zy....", "....zy.....", "...zc......", "..cd......."])), "w_bow")
+save(outline(ascii_img(["...c........", "...cvvvww...", "yzzbwwwwwww.", "yyzbuuvvvw..", "...b........"])), "w_knife")
+save(outline(ascii_img(["..............oo...", "............bnddo..", "zyzzcyzzzcyzbndddn.", "yyyybyyyybyybnddo..", "...f..f.....bmnn...", "...g..f............"]).crop((0, 0, 19, 6))), "w_staff")
+save(outline(ascii_img(["............w.w..", "...........vwwvv.", "..........vwwwwuv", "yzcbzyzzybcwwvvuu", "yycbyyyyybcvvuu5u", "..........uvuu55v", "...........uuu5u.", "............v.v.."])), "w_mace")
+save(outline(ascii_img(["...g.d...", "..gdgcg..", "...fcf...", "..bcccb..", ".yrcfcqy.", "zrqffgfqy", "zrrqqqqyy", ".zrqqqyx.", "..zyyyx.."])), "w_pot")
+save(outline(ascii_img([".....vvww..", "...vww...w.", "abvv.......", "zzb........", "zzbvvwwww..", "yzc......ww", "yyb........", "yybuvvww...", "abuu....ww.", "...uuv.....", ".....uvvw.."])), "w_claws")
 
 # ---------- Огонь: 6 кадров, языки с ядром ----------
 def fire(w, h, n=6):
@@ -544,6 +755,12 @@ p = Pen(12, 26); p.shade([(4, 8), (7, 8), (7, 25), (4, 25)], "xyz", 4, 8); p.pol
 GROUNDS = {  # тона земли, проплешины, трава, цветы, узор диска
     "ground_1": ("348", "xy", "09", [[".f.", "fcf", ".9."], [".o.", "ono", ".9."], [".c.", "cwc", ".9."]], "ay", 3),
     "ground_2": ("ABC", "CD", "Dv", [[".2.", "2w2", ".2."], ["..w", ".wv", "wvu"], [".D.", "DwD", "vDv"]], "Du", 31),
+    "ground_4": ("HIJ", "Jh", "80", [[".j.", "jij", ".h."], ["..v", ".vw", "v.."], [".w.", "wow", ".9."]], "hi", 71),
+    "ground_5": ("KLM", "43", "n8", [[".g.", "gwg", ".v."], [".j.", "jjj", ".v."], [".o.", "onm", ".m."]], "Mn", 97),
+    "ground_6": ("NOP", "xe", "az", [[".c.", "cdb", ".b."], [".g.", "gcg", "eg."], [".q.", "qrq", ".a."]], "ab", 113),
+    "ground_7": ("QRS", "Sx", "u6", [[".v.", "vwv", ".u."], ["u.u", ".v.", "u.u"], [".g.", "gcg", ".e."]], "uv", 131),
+    "ground_8": ("TUV", "VA", "n2", [[".w.", "w2w", ".w."], [".o.", "ono", ".n."], ["2..", ".w.", "..2"]], "2w", 151),
+    "ground_9": ("WXY", "Ye", "fz", [[".v.", "vwv", ".v."], [".g.", "gdg", ".g."], ["w.w", ".v.", "w.w"]], "gc", 173),
     "ground_3": ("EFG", "ex", "yz", [[".g.", "gcg", ".f."], [".f.", "fgf", ".e."], ["k.k", "xkx", ".k."]], "fe", 57),
 }
 def ground(name):
@@ -674,9 +891,9 @@ def silhouette(base, im, fill, rim, side=-1):
                 edge = not (0 <= x + side < im.width and m[x + side, y][3]) or y == 0 or not m[x, y - 1][3]
                 px[x, y] = PAL[rim] if edge and rim else (PAL[fill] if m[x, y] == PAL["k"] else m[x, y])
 
-def menu():
+def menu(dawn=False):
     W, H = 640, 360; im = Image.new("RGBA", (W, H)); px = im.load(); cx, cy = 455, 158; rnd = random.Random(11); n = noise(W, H, 40, 21)
-    sky = "k5l6m" "ef"
+    sky = "66yqqrc" if dawn else "k5l6m" "ef"
     for y in range(H):
         for x in range(W):
             glow = max(0, 1 - math.hypot(x - cx, (y - cy) * 1.1) / 330) ** 1.5
@@ -693,7 +910,7 @@ def menu():
             r = math.hypot(x - cx, y - cy)
             if r <= R:
                 v = 0.92 - (y - cy + R) / (2 * R) * 0.75 + (bay(x, y) - 0.5) * 0.16
-                px[x, y] = PAL["f" if v < 0.28 else "g" if v < 0.52 else "b" if v < 0.72 else "c"]
+                px[x, y] = PAL["b" if v < 0.3 else "c" if v < 0.62 else "d"] if dawn else PAL["f" if v < 0.28 else "g" if v < 0.52 else "b" if v < 0.72 else "c"]
     for r, c in ((101, "a"), (86, "a"), (84, "e")): d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=PAL[c])
     for i in range(36):
         a = i / 36 * math.tau; d.polygon([(cx + math.cos(a + o) * r, cy + math.sin(a + o) * r) for o, r in ((-0.055, 99), (0.055, 99), (0, 89))], fill=PAL["a"])
@@ -709,38 +926,189 @@ def menu():
             h = base + math.sin(x * f + sh) * amp + math.sin(x * f * 2.7 + sh * 2) * amp * 0.45 + abs(math.sin(x * f * 5.3 + sh)) * amp * 0.3
             for y in range(int(h), H):
                 k = (y - h) / 40 + (bay(x, y) - 0.5) * 0.5; px[x, y] = PAL[cols[max(0, min(len(cols) - 1, int(k * len(cols))))]] if y > h + 1 else PAL[cols[0]]
-    range_(226, 20, 0.021, 0.5, "mll"); range_(258, 11, 0.013, 2.2, "l55")
-    # хан
-    K = Pen(W, H); bx, by = cx, 306
-    K.poly([(bx - 24, by - 142), (bx + 24, by - 142), (bx + 44, by - 96), (bx + 58, by - 36), (bx + 74, by), (bx - 96, by), (bx - 84, by - 12), (bx - 72, by - 40), (bx - 46, by - 92)], "k")
-    for s in (-1, 1):
-        K.poly([(bx + s * 14, by - 146), (bx + s * 34, by - 152), (bx + s * 58, by - 172), (bx + s * 52, by - 138), (bx + s * 40, by - 122)], "k")
-        K.poly([(bx + s * 12, by - 172), (bx + s * 30, by - 171), (bx + s * 48, by - 182), (bx + s * 58, by - 202), (bx + s * 56, by - 222), (bx + s * 68, by - 204), (bx + s * 64, by - 180), (bx + s * 48, by - 163), (bx + s * 28, by - 156), (bx + s * 12, by - 159)], "k")
-    K.d.ellipse([bx - 17, by - 181, bx + 17, by - 142], fill=PAL["k"]); K.poly([(bx - 16, by - 172), (bx - 16, by - 189), (bx - 9, by - 181), (bx - 5, by - 195), (bx, by - 184), (bx + 5, by - 195), (bx + 9, by - 181), (bx + 16, by - 189), (bx + 16, by - 172)], "k")
-    K.line([(bx + 74, by - 210), (bx + 62, by)], "k", 4); K.poly([(bx + 71, by - 206), (bx + 60, by - 222), (bx + 66, by - 244), (bx + 82, by - 258), (bx + 86, by - 236), (bx + 80, by - 206)], "k"); K.poly([(bx + 34, by - 118), (bx + 74, by - 98), (bx + 70, by - 84), (bx + 36, by - 92)], "k")
-    silhouette(im, K.im, "k", "c")
-    for s in (-1, 1):
-        for q in (bx + s * 34, bx + s * 40): d.line([(q, by - 170), (q, by - 164)], fill=PAL["a"])
-        d.line([(bx + s * 4, by - 162), (bx + s * 10, by - 165)], fill=PAL["g"], width=2); d.point((bx + s * 7, by - 163), fill=PAL["d"])
-        spiral(d, bx + s * 36, by - 142, 6, 0 if s < 0 else math.pi, s, "a")
-    d.line([(bx - 15, by - 175), (bx + 15, by - 175)], fill=PAL["b"], width=2); d.rectangle([bx - 1, by - 179, bx + 1, by - 176], fill=PAL["g"])
-    for y in range(by - 128, by - 66, 7): d.line([(bx - 17 - (y - by + 128) // 9, y), (bx + 17 + (y - by + 128) // 9, y)], fill=PAL["l"])
-    d.line([(bx, by - 130), (bx, by - 12)], fill=PAL["a"], width=2); d.rectangle([bx - 34, by - 72, bx + 38, by - 68], fill=PAL["a"]); d.line([(bx - 34, by - 72), (bx + 38, by - 72)], fill=PAL["b"]); d.ellipse([bx - 7, by - 77, bx + 8, by - 62], fill=PAL["b"], outline=PAL["k"]); spiral(d, bx, by - 70, 5, 0, 1, "d")
-    for x0, x1 in ((-26, -58), (-14, -26), (16, 26), (28, 50)): d.line([(bx + x0, by - 60), (bx + x1, by - 4)], fill=PAL["l"])
+    range_(226, 20, 0.021, 0.5, "qff" if dawn else "mll"); range_(258, 11, 0.013, 2.2, "yee" if dawn else "l55")
+    if dawn:
+        # Вместо хана на холме стоят герои.
+        for i, n in enumerate(["hero_barys", "hero_aisulu", "hero_batyr", "hero", "hero_baksy", "hero_otshy"]):
+            q = epx(Image.open(f"{OUT}/{n}.png").convert("RGBA").crop((0, 0, 22, 29))); q = q.transpose(Image.FLIP_LEFT_RIGHT) if i > 2 else q; o = Image.new("RGBA", q.size, PAL["l"]); o = Image.blend(q, o, 0.18); o.putalpha(q.getchannel("A")); im.paste(o, (326 + i * 43, 250 - 58 + 58 - abs(i * 2 - 5)), o)
+    else:
+        # хан
+        K = Pen(W, H); bx, by = cx, 306
+        K.poly([(bx - 24, by - 142), (bx + 24, by - 142), (bx + 44, by - 96), (bx + 58, by - 36), (bx + 74, by), (bx - 96, by), (bx - 84, by - 12), (bx - 72, by - 40), (bx - 46, by - 92)], "k")
+        for s in (-1, 1):
+            K.poly([(bx + s * 14, by - 146), (bx + s * 34, by - 152), (bx + s * 58, by - 172), (bx + s * 52, by - 138), (bx + s * 40, by - 122)], "k")
+            K.poly([(bx + s * 12, by - 172), (bx + s * 30, by - 171), (bx + s * 48, by - 182), (bx + s * 58, by - 202), (bx + s * 56, by - 222), (bx + s * 68, by - 204), (bx + s * 64, by - 180), (bx + s * 48, by - 163), (bx + s * 28, by - 156), (bx + s * 12, by - 159)], "k")
+        K.d.ellipse([bx - 17, by - 181, bx + 17, by - 142], fill=PAL["k"]); K.poly([(bx - 16, by - 172), (bx - 16, by - 189), (bx - 9, by - 181), (bx - 5, by - 195), (bx, by - 184), (bx + 5, by - 195), (bx + 9, by - 181), (bx + 16, by - 189), (bx + 16, by - 172)], "k")
+        K.line([(bx + 74, by - 210), (bx + 62, by)], "k", 4); K.poly([(bx + 71, by - 206), (bx + 60, by - 222), (bx + 66, by - 244), (bx + 82, by - 258), (bx + 86, by - 236), (bx + 80, by - 206)], "k"); K.poly([(bx + 34, by - 118), (bx + 74, by - 98), (bx + 70, by - 84), (bx + 36, by - 92)], "k")
+        silhouette(im, K.im, "k", "c")
+        for s in (-1, 1):
+            for q in (bx + s * 34, bx + s * 40): d.line([(q, by - 170), (q, by - 164)], fill=PAL["a"])
+            d.line([(bx + s * 4, by - 162), (bx + s * 10, by - 165)], fill=PAL["g"], width=2); d.point((bx + s * 7, by - 163), fill=PAL["d"])
+            spiral(d, bx + s * 36, by - 142, 6, 0 if s < 0 else math.pi, s, "a")
+        d.line([(bx - 15, by - 175), (bx + 15, by - 175)], fill=PAL["b"], width=2); d.rectangle([bx - 1, by - 179, bx + 1, by - 176], fill=PAL["g"])
+        for y in range(by - 128, by - 66, 7): d.line([(bx - 17 - (y - by + 128) // 9, y), (bx + 17 + (y - by + 128) // 9, y)], fill=PAL["l"])
+        d.line([(bx, by - 130), (bx, by - 12)], fill=PAL["a"], width=2); d.rectangle([bx - 34, by - 72, bx + 38, by - 68], fill=PAL["a"]); d.line([(bx - 34, by - 72), (bx + 38, by - 72)], fill=PAL["b"]); d.ellipse([bx - 7, by - 77, bx + 8, by - 62], fill=PAL["b"], outline=PAL["k"]); spiral(d, bx, by - 70, 5, 0, 1, "d")
+        for x0, x1 in ((-26, -58), (-14, -26), (16, 26), (28, 50)): d.line([(bx + x0, by - 60), (bx + x1, by - 4)], fill=PAL["l"])
     # ближний план
-    range_(298, 7, 0.017, 4.0, "5kk")
-    for x, y, s in ((58, 291, 1.0), (118, 297, 0.8), (572, 290, 0.9)):  # юрты
+    range_(298, 7, 0.017, 4.0, "984" if dawn else "5kk")
+    for x, y, s in ((58, 291, 1.0), (118, 297, 0.8), (196 if dawn else 572, 290, 0.9)):  # юрты
         w = int(26 * s); h = int(15 * s); q = Pen(w * 2 + 4, h * 2 + 8)
-        q.shade([(1, h * 2 + 4), (1, h + 4), (w + 1, 3), (w * 2 + 1, h + 4), (w * 2 + 1, h * 2 + 4)], "5l67", 0, w * 2); q.line([(1, h + 4), (w * 2 + 1, h + 4)], "f", 2)
+        q.shade([(1, h * 2 + 4), (1, h + 4), (w + 1, 3), (w * 2 + 1, h + 4), (w * 2 + 1, h * 2 + 4)], "xyzr" if dawn else "5l67", 0, w * 2); q.line([(1, h + 4), (w * 2 + 1, h + 4)], "f", 2)
         for k in range(2, w * 2, 6): q.dot(k, h + 4, "c")
         q.d.rectangle([w - 3, h + 8, w + 4, h * 2 + 4], fill=PAL["a"]); q.d.rectangle([w - 2, h + 9, w + 3, h * 2 + 4], fill=PAL["c"]); o = outline(q.im); im.paste(o, (x - w, y - h), o)
     idol = Image.open(f"{OUT}/idol.png")
-    for x, y, f in ((300, 268, 0), (338, 276, 1), (590, 262, 0)): q = idol.transpose(Image.FLIP_LEFT_RIGHT) if f else idol; im.paste(q, (x, y), q)
-    range_(330, 4, 0.03, 1.0, "kkk")
+    for x, y, f in ((270, 268, 0), (296, 276, 1), (612, 262, 0)) if dawn else ((300, 268, 0), (338, 276, 1), (590, 262, 0)): q = idol.transpose(Image.FLIP_LEFT_RIGHT) if f else idol; im.paste(q, (x, y), q)
+    range_(330, 4, 0.03, 1.0, "843" if dawn else "kkk")
     for x in range(0, W, 3):  # трава на переднем плане
-        h = rnd.randrange(3, 13); top = 334 + math.sin(x * 0.03 + 1) * 4; d.line([(x, 345), (x + rnd.randrange(-3, 4), top - h)], fill=PAL[rnd.choice("kkk5")])
-    im.save(f"{OUT}/menu.png")
+        h = rnd.randrange(3, 13); top = 334 + math.sin(x * 0.03 + 1) * 4; d.line([(x, 345), (x + rnd.randrange(-3, 4), top - h)], fill=PAL[rnd.choice("8904" if dawn else "kkk5")])
+    im.save(f"{OUT}/{'menu_dawn' if dawn else 'menu'}.png")
 menu()
+menu(True)
+
+# ---------- Кадры истории: 320x116, в игре увеличены вчетверо ----------
+def scene(name, sky, hills, paint, seed, orb=None):
+    """sky: тона сверху вниз; hills: (высота, размах, частота, сдвиг, тона); orb: (x, y, радиус, тона диска)."""
+    W, H = 320, 116; im = Image.new("RGBA", (W, H)); px = im.load(); n = noise(W, H, 30, seed); rnd = random.Random(seed)
+    for y in range(H):
+        for x in range(W):
+            g = max(0, 1 - math.hypot(x - orb[0], y - orb[1]) / 130) * 0.5 if orb else 0
+            v = y / H * 0.75 + g + (n[x, y] / 255 - 0.5) * 0.22 + (bay(x, y) - 0.5) * 0.12
+            px[x, y] = PAL[sky[max(0, min(len(sky) - 1, int(v * len(sky))))]]
+    for _ in range(60):
+        x, y = rnd.randrange(W), rnd.randrange(60); px[x, y] = PAL[rnd.choice("uvw7")]
+    d = ImageDraw.Draw(im)
+    if orb:
+        ox, oy, R, tones = orb
+        for y in range(max(0, oy - R), min(H, oy + R + 1)):
+            for x in range(ox - R, ox + R + 1):
+                if math.hypot(x - ox, y - oy) <= R:
+                    v = (y - oy + R) / (2 * R) + (bay(x, y) - 0.5) * 0.18; px[x, y] = PAL[tones[max(0, min(len(tones) - 1, int(v * len(tones))))]]
+        d.ellipse([ox - R + 3, oy - R + 3, ox + R - 3, oy + R - 3], outline=PAL["a"])
+        for i in range(24):
+            a = i / 24 * math.tau; d.polygon([(ox + math.cos(a + o) * r, oy + math.sin(a + o) * r) for o, r in ((-0.08, R - 5), (0.08, R - 5), (0, R - 11))], fill=PAL["a"])
+    for base, amp, f, sh, cols in hills:
+        for x in range(W):
+            h = base + math.sin(x * f + sh) * amp + math.sin(x * f * 2.7 + sh * 2) * amp * 0.45
+            for y in range(max(0, int(h)), H):
+                k = (y - h) / 26 + (bay(x, y) - 0.5) * 0.5; px[x, y] = PAL[cols[max(0, min(len(cols) - 1, int(k * len(cols))))]] if y > h + 1 else PAL[cols[0]]
+    paint(im, d, rnd); im.convert("RGB").quantize(48, dither=0).save(f"{OUT}/{name}.png", optimize=True)
+
+def art(n, frame=0, frames=1, rows=1, flip=False, k=1):
+    q = Image.open(f"{OUT}/{n}.png").convert("RGBA"); w, h = q.width // frames, q.height // rows; q = q.crop((frame * w, 0, frame * w + w, h))
+    if flip: q = q.transpose(Image.FLIP_LEFT_RIGHT)
+    return q.resize((w * k, h * k), 0)
+def dim(q, c, a):
+    o = Image.new("RGBA", q.size, PAL[c]); r = Image.blend(q, o, a); r.putalpha(q.getchannel("A")); return r
+def put(im, q, x, y): im.paste(q, (int(x - q.width / 2), int(y - q.height)), q)
+def halo(im, cx, cy, R, tones):
+    px = im.load()
+    for y in range(max(0, cy - R // 2), min(im.height, cy + R // 2)):
+        for x in range(max(0, cx - R), min(im.width, cx + R)):
+            v = 1 - math.hypot(x - cx, (y - cy) * 2) / R
+            if v > 0 and bay(x, y) < v * 0.8: px[x, y] = PAL[tones[min(len(tones) - 1, int((1 - v) * len(tones)))]]
+def blaze(im, x, y, k=1): halo(im, x, y - 2, 34 * k, "baxe"); put(im, art("fire", 1, 6), x, y); q = Pen(20, 5); q.line([(1, 3), (18, 1)], "y", 2); q.line([(1, 1), (18, 3)], "z", 2); put(im, outline(q.im), x, y + 3)
+def tent(im, x, y, w, tones="5l67", door="c", band="f"):
+    h = w * 5 // 8; q = Pen(w * 2 + 4, h * 2 + 6); q.shade([(1, h * 2 + 3), (1, h + 2), (w + 1, 2), (w * 2 + 1, h + 2), (w * 2 + 1, h * 2 + 3)], tones, 0, w * 2)
+    q.line([(1, h + 2), (w * 2 + 1, h + 2)], band, 2)
+    if door: q.d.rectangle([w - 3, h + 7, w + 4, h * 2 + 3], fill=PAL["a"]); q.d.rectangle([w - 2, h + 8, w + 3, h * 2 + 3], fill=PAL[door])
+    put(im, outline(q.im), x, y)
+
+def s_dark(im, d, rnd):  # погасшее солнце и последний костёр
+    tent(im, 60, 92, 24); tent(im, 106, 88, 17, door=None); tent(im, 268, 90, 20, door=None)
+    blaze(im, 170, 102, 2); put(im, art("hero", 0, 4, 2), 146, 104); put(im, art("hero_baksy", 0, 4, 2, True), 196, 105); put(im, art("hero_batyr", 0, 4, 2), 122, 106)
+    for x in range(8, 320, 26): put(im, dim(art("shade", x % 4, 4, 2), "l", 0.55), x, 74 + (x * 7) % 9) if abs(x - 170) > 90 else None
+def s_wolf(im, d, rnd):  # стая на гребне
+    for x, y, f in ((52, 80, 0), (92, 84, 0), (30, 92, 0), (274, 82, 1), (240, 86, 1), (300, 94, 1)): put(im, dim(art("wolf", 0, 4, 2, bool(f)), "l", 0.35), x, y)
+    put(im, art("alpha", 0, 5, 2), 164, 98)
+def s_barrow(im, d, rnd):  # разрытые курганы
+    for x, w in ((52, 46), (270, 54)):
+        q = Pen(w * 2, 34); q.shade([(0, 33), (w * 0.4, 14), (w, 2), (w * 1.6, 14), (w * 2 - 1, 33)], "ABCD", 0, w * 2); q.poly([(w - 9, 33), (w - 6, 18), (w + 5, 16), (w + 9, 33)], "k"); put(im, outline(q.im), x, 98)
+    put(im, art("stone", 0, 5, 2), 160, 104)
+    for x, f in ((100, 0), (122, 0), (204, 1), (226, 1), (52, 0), (270, 1)): put(im, art("bones", x % 4, 4, 2, bool(f)), x, 100 + x % 5)
+def s_camp(im, d, rnd):  # чёрный шатёр
+    tent(im, 160, 92, 44, "k5l5", "g", "e")
+    for x in (40, 84, 236, 280): tent(im, x, 90 + x % 5, 16, "k5l5", None, "e")
+    blaze(im, 104, 104); blaze(im, 216, 104); put(im, art("khan", 0, 5, 2), 160, 110)
+    for x, n, f in ((30, "raider", 0), (58, "guard", 0), (262, "raider", 1), (292, "archer", 1)): put(im, art(n, 0, 4, 2, bool(f)), x, 108)
+def s_kaisar(im, d, rnd):  # расколотая корона
+    halo(im, 160, 96, 110, "ba7l"); q = art("hero_batyr", 0, 4, 2, False, 2); put(im, dim(q, "7", 0.28), 138, 108)
+    for s, x in ((0, 206), (1, 226)):
+        q = Pen(18, 15); q.poly([(1, 14), (1, 5), (5, 8), (9, 1), (13, 8), (16, 5), (14, 14)], "b"); q.line([(1, 13), (14, 13)], "a"); q.line([(9, 3), (12, 8)], "d"); q.dot(8, 10, "g"); w = outline(q.im).crop((0, 0, 11, 17) if s == 0 else (9, 0, 20, 17)).rotate(-18 if s == 0 else 26, expand=True); put(im, w, x, 106)
+    for i in range(26):  # тень покидает его
+        x, y = 70 + rnd.randrange(180), 8 + rnd.randrange(56); d.line([(x, y), (x + rnd.randrange(4, 16), y - rnd.randrange(3))], fill=PAL[rnd.choice("mnl")])
+scene("story_dark", "k5l6", [(74, 7, 0.022, 0.5, "l55"), (86, 3, 0.03, 2, "438")], s_dark, 41, (170, 34, 26, "5kk"))
+scene("story_wolf", "k56lm", [(72, 8, 0.02, 1.4, "l55"), (84, 4, 0.02, 0.2, "843")], s_wolf, 43, (164, 40, 34, "vu7"))
+scene("story_barrow", "kABC", [(72, 9, 0.018, 3, "BAA"), (88, 2, 0.03, 1, "DCB")], s_barrow, 47)
+scene("story_camp", "kEFe", [(70, 9, 0.025, 2, "FEE"), (88, 2, 0.03, 0, "GFE")], s_camp, 53)
+scene("story_kaisar", "k5l6m", [(80, 6, 0.02, 2, "l55"), (92, 2, 0.03, 0, "GFE")], s_kaisar, 59, (160, 52, 38, "5kk"))
+# Второй акт: озеро, лес, кузница и солнце на цепях
+def tree(im, x, y, h, flip=1, c="K5"):
+    q = Pen(70, h + 4); a = 35
+    q.poly([(a - 6, h + 3), (a - 3, h * 0.4), (a - 4, 4), (a + 3, 4), (a + 3, h * 0.4), (a + 7, h + 3)], c[0])
+    for y0, dx, dy in ((0.12, 24, -4), (0.22, -28, -10), (0.36, 20, -14), (0.45, -18, -8)):
+        q.line([(a, h * y0 + 8), (a + dx * flip * 0.6, h * y0 + dy * 0.3 + 6), (a + dx * flip, max(0, h * y0 + dy + 6))], c[0], 2); q.line([(a + dx * flip * 0.6, h * y0 + dy * 0.3 + 6), (a + dx * flip * 0.9, h * y0 + 10)], c[0])
+    q.line([(a - 3, h * 0.45), (a - 4, h)], c[1]); put(im, q.im, x, y)
+def s_lake(im, d, rnd):  # чёрная вода, змей поднимается
+    for y in range(84, 116):
+        for x in range(320):
+            if (x * 3 + y * 7 + int(9 * math.sin(x * 0.07 + y))) % 23 < 5 and bay(x, y) > 0.45: im.putpixel((x, y), PAL["J" if y % 3 else "i"])
+    put(im, art("aidahar", 0, 5, 2), 172, 98); d.line([(118, 97), (226, 97)], fill=PAL["j"]); d.line([(108, 100), (236, 100)], fill=PAL["h"])
+    for x, h in ((14, 22), (20, 30), (27, 18), (296, 26), (304, 34), (311, 20)): d.line([(x, 110), (x + 2, 110 - h)], fill=PAL["8"]); d.line([(x + 2, 110 - h), (x + 2, 104 - h)], fill=PAL["a"], width=2)
+    put(im, dim(art("hero_batyr", 0, 4, 2), "7", 0.28), 58, 112)
+def s_forest(im, d, rnd):  # лица между стволами
+    for x, h in ((20, 100), (66, 92), (258, 96), (304, 104)): tree(im, x, 112, h, 1 if x % 4 else -1)
+    for x, y in ((44, 70), (92, 60), (232, 64), (284, 74), (112, 84), (214, 86)): put(im, dim(art("mirage", x % 4, 4, 2), "L", 0.3), x, y + 26)
+    halo(im, 162, 104, 70, "MLK"); put(im, art("albasty", 0, 5, 2), 162, 108)
+def s_forge(im, d, rnd):  # горн внутри медной горы
+    halo(im, 160, 104, 150, "caxeN"); put(im, art("dev", 0, 5, 2), 160, 110)
+    q = Pen(34, 18); q.poly([(1, 2), (32, 2), (27, 8), (20, 9), (22, 16), (9, 16), (12, 9), (4, 7)], "6"); q.line([(1, 2), (32, 2)], "v"); q.line([(8, 1), (24, 1)], "g", 2); put(im, outline(q.im), 218, 112); blaze(im, 88, 108, 1); blaze(im, 268, 106, 1)
+    for x0, x1 in ((0, 70), (320, 250)):
+        for i in range(12):
+            k = i / 11; x = x0 + (x1 - x0) * k; y = 6 + math.sin(k * 3) * 22; d.ellipse([x - 3, y - 2, x + 3, y + 2], outline=PAL["b" if i % 2 else "a"])
+def s_chain(im, d, rnd):  # разорванная цепь, внизу свет солнца
+    halo(im, 160, 100, 150, "dcbaO")
+    for x0, y0, x1, y1 in ((0, 14, 118, 74), (320, 10, 204, 72), (60, 0, 132, 58), (262, 0, 190, 58)):
+        for i in range(15):
+            k = i / 14; x = x0 + (x1 - x0) * k; y = y0 + (y1 - y0) * k + math.sin(k * 3.1) * 9; d.ellipse([x - 5, y - 3, x + 5, y + 3], outline=PAL["k"], width=2); d.ellipse([x - 4, y - 2, x + 4, y + 2], outline=PAL["v" if i % 2 else "u"])
+    put(im, dim(art("hero_batyr", 0, 4, 2), "7", 0.2), 112, 110)
+scene("story_lake", "kHIJ", [(70, 8, 0.02, 1, "IHH"), (86, 1, 0.05, 1, "IHH")], s_lake, 61, (240, 28, 18, "5kk"))
+scene("story_forest", "kKLM", [(78, 5, 0.03, 1, "LKK"), (98, 2, 0.04, 0, "MLK")], s_forest, 67)
+scene("story_forge", "kNOP", [(66, 14, 0.03, 1, "ONN"), (98, 2, 0.04, 0, "PON")], s_forge, 71)
+scene("story_chain", "kNOa", [(84, 10, 0.02, 1.6, "ONN"), (104, 2, 0.04, 0, "PON")], s_chain, 73, (160, 92, 34, "dcb"))
+
+# Третий акт: ущелье, зеркало, чрево и рассвет
+def s_gorge(im, d, rnd):
+    for s in (-1, 1):
+        for k in range(4):
+            x0 = 160 + s * (70 + k * 26); lit(q := Pen(320, 116), [(x0, 116), (x0 + s * 6, 60 - k * 14), (x0 + s * 26, 40 - k * 16), (x0 + s * 90, 20 - k * 16), (x0 + s * 200, 0), (x0 + s * 200, 116)], ["SRQ", "RQQ", "RQk", "Qkk"][3 - k] if s < 0 else ["RQQ", "RQk", "Qkk", "kkk"][3 - k], min(x0, x0 + s * 90), max(x0, x0 + s * 90)); im.paste(q.im, (0, 0), q.im)
+    put(im, art("iron", 0, 5, 2), 160, 110)
+    for i in range(26): x, y = rnd.randrange(320), rnd.randrange(20, 100); d.line([(x, y), (x + rnd.randrange(8, 26), y - 1)], fill=PAL[rnd.choice("uSv")])
+    for x, f in ((74, 0), (100, 0), (222, 1), (248, 1)): put(im, dim(art("ironclad", x % 4, 4, 2, bool(f)), "Q", 0.2), x, 112)
+def s_mirror(im, d, rnd):
+    d.ellipse([92, -14, 228, 122], fill=PAL["T"], outline=PAL["b"], width=3); d.ellipse([97, -9, 223, 117], outline=PAL["a"])
+    for i in range(24): a = i / 24 * math.tau; d.point((160 + math.cos(a) * 65, 54 + math.sin(a) * 65), fill=PAL["c"])
+    halo(im, 160, 66, 58, "Vl");
+    for q in ([(112, 20), (134, 6)], [(108, 34), (146, 8)], [(196, 104), (214, 84)]): d.line(q, fill=PAL["V"], width=2)
+def s_womb(im, d, rnd):
+    for s in (-1, 1):
+        for k in range(6): x = 160 + s * (34 + k * 24); d.arc([x - 30, -10 + k * 3, x + 30, 140], 180 if s < 0 else 270, 270 if s < 0 else 360, fill=PAL["v" if k < 3 else "u"], width=4 - k // 2)
+    halo(im, 160, 90, 130, "gfeX"); put(im, art("kempir", 0, 5, 2), 160, 112)
+    for i in range(14): put(im, art("moth", i % 4, 4, 2), 20 + (i * 53) % 284, 24 + (i * 31) % 70) if abs(20 + (i * 53) % 284 - 160) > 56 else None
+def s_free(im, d, rnd):  # солнце вырывается наружу
+    halo(im, 160, 60, 230, "wdcbgfe"); d.ellipse([124, 24, 196, 96], fill=PAL["d"], outline=PAL["c"], width=3); d.ellipse([132, 32, 188, 88], outline=PAL["b"])
+    for i in range(24): a = i / 24 * math.tau; d.polygon([(160 + math.cos(a + o) * r, 60 + math.sin(a + o) * r) for o, r in ((-0.09, 40), (0.09, 40), (0, 56 + i % 2 * 14))], fill=PAL["c" if i % 2 else "d"])
+    for i in range(40): x, y = rnd.randrange(320), rnd.randrange(116); s = rnd.choice([2, 3]); d.rectangle([x, y, x + s, y + s], fill=PAL[rnd.choice("TWl")])
+def s_dawn(im, d, rnd):  # все у костра, над степью солнце
+    names = ["hero_aisulu", "hero_batyr", "hero", "hero_baksy", "hero_otshy", "hero_barys"]
+    tent(im, 34, 92, 20, "zyrr", None, "f"); tent(im, 288, 92, 22, "zyrr", None, "f")
+    for i, n in enumerate(names): put(im, art(n, 0, 4, 2, i > 2), 92 + i * 27 + (i > 2) * 6, 108 - abs(i - 2.5))
+    for x in range(0, 320, 5): h = rnd.randrange(3, 9); d.line([(x, 115), (x + rnd.randrange(-2, 3), 115 - h)], fill=PAL[rnd.choice("890")])
+    for x, y in ((60, 24), (70, 20), (80, 25), (236, 18), (246, 22)): d.line([(x - 4, y - 2), (x, y), (x + 4, y - 2)], fill=PAL["y"])
+scene("story_gorge", "kQRS", [(96, 3, 0.03, 1, "SRQ")], s_gorge, 79)
+scene("story_mirror", "TTUV", [(104, 1, 0.05, 1, "VUT")], s_mirror, 83)
+scene("story_womb", "WWXY", [(92, 6, 0.04, 1, "YXW")], s_womb, 89)
+scene("story_free", "YefgG", [(108, 3, 0.04, 1, "YXW")], s_free, 97)
+scene("story_dawn", "21qrrcd", [(74, 9, 0.02, 1, "qyy"), (92, 3, 0.03, 0, "098")], s_dawn, 101, (160, 62, 30, "ddc"))
 
 # ---------- Логотип ----------
 def logo(lines, name):
@@ -777,6 +1145,8 @@ save(outline(ascii_img(["..ccc..", ".cdddb.", "cdgggdb", "cdgdgcb", "cdgggcb", "
 save(outline(ascii_img(["...yzzzzzzzy...", "..yzcczzzccyy..", ".cccccccccccca.", ".yzzzzdddzzzyx.", ".bccccdgdcccca.", ".yzzzzdddzzzyx.", ".yzczzzczzczyx.", ".yzzzzzzzzzzyx.", ".aaaaaaaaaaaaa."])), "chest")
 p = Pen(26, 24); p.ball(12.5, 12, 12, 11, "56uuvw"); p.line([(6, 8), (11, 12), (9, 18)], "5"); p.line([(17, 5), (15, 10)], "5"); p.line([(16, 15), (20, 17)], "5"); save(outline(p.im), "boulder")
 save(outline(ascii_img(["..wwwwww..", ".zwwwwwwy.", "czzzzzzzyc", ".zfzfzfzy.", "..zzzzyy..", "...aaaa..."])), "kumis")
+# Казы: кружки колбасы с жиром на деревянном блюде.
+save(outline(ascii_img(["....fgg.......", "...fgwdf.ggf..", "..efwdwffwdgf.", ".fggfffefdwwf.", "fgwdfefggfffe.", "fwdwfafgwdfeaa", "zeffezafwdwfzz", ".yzzzzzzeffzy.", "...yyyyyyyy..."])), "kazy")
 
 # ---------- Мелочи: малый огонь, переключатели, курсор, иконка игры ----------
 save(fire(10, 15), "fire_small")

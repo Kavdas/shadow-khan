@@ -24,7 +24,9 @@ func _ready() -> void:
 	Save.hero = "mergen"
 	Save.gold = 620
 	Save.cleared = 2
-	Save.best_time = 754
+	Save.best_times = {"normal": 754}
+	Save.done = {0: "hard", 1: "normal"}
+	Save.seen.assign(Story.SCENES.keys())
 	Save.shake = false
 	Save.apply()
 	m = load("res://main.tscn").instantiate()
@@ -42,10 +44,43 @@ func _ready() -> void:
 		m.world.bag.assign(["tengri", "mirror", "flint", "cloak"])
 		await wait(1.6)
 		await snap("h_" + id)
+	Save.hero = "baksy"
+	m.start_run(1)
+	m.hud.lesson = 4
+	var c: World = m.world
+	c.t = 95.0
+	c.event_i = 99
+	c.hero.max_hp = 9000.0
+	c.hero.hp = 9000.0
+	c.hero.slots.assign(["frost", "tornado", "chain", ""])
+	c.bag.assign(["cloak", "crown"])
+	c.ranks = {"cloak": 1, "crown": 3}
+	for i in 14:
+		c.spawn(c._pick_kind(), c.hero.position + Vector2.from_angle(i * 2.4) * (150.0 + i * 14.0))
+	c._event([0, "elite", "brute"])
+	c._event([0, "elite", "raider"])
+	c.drop("kazy", c.hero.position + Vector2(-150, 90), 0)
+	c.drop("kazy", c.hero.position + Vector2(700, 350), 0)
+	c.drop("kumis", c.hero.position + Vector2(-60, 130), 0)
+	c.drop("chest", c.hero.position + Vector2(-900, 300), 0)
+	await wait(0.5)
+	c.hero.cast(0, c.hero.position + Vector2(170, 0))
+	await wait(0.2)
+	c.hero.cast(1, c.hero.position + Vector2(300, 0))
+	await wait(0.7)
+	c.hero.cast(2, c.fields.tornadoes[0].pos)
+	await wait(0.12)
+	await snap("map")
+	c.level = 7
+	m.offers = ["drum", "idol", "swap"] as Array[String]
+	m.show_draft()
+	m.screen.find_child("Skill0", true, false).mouse_entered.emit()
+	await wait(0.2)
+	await snap("draft_new")
 	Save.hero = "mergen"
 	if args.size() > 2:
 		m.world.bag.assign(["storm", "mirror", "bell"])
-		m.offers = ["hourglass", "fang", "stone"] as Array[String]
+		m.offers = ["mirror", "fang", "string"] as Array[String]
 		m.show_find()
 		m.screen.find_child("Item1", true, false).mouse_entered.emit()
 		await wait(0.2)

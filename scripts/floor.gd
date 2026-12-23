@@ -2,7 +2,9 @@ class_name Floor
 extends Sprite2D
 ## Земля главы (art/ground_N.png) и факелы. Один пиксель рисунка = 2 единицы мира.
 
-const TEX: Array[Texture2D] = [preload("res://art/ground_1.png"), preload("res://art/ground_2.png"), preload("res://art/ground_3.png")]
+const TEX: Array[Texture2D] = [preload("res://art/ground_1.png"), preload("res://art/ground_2.png"), preload("res://art/ground_3.png"),
+	preload("res://art/ground_4.png"), preload("res://art/ground_5.png"), preload("res://art/ground_6.png"),
+	preload("res://art/ground_7.png"), preload("res://art/ground_8.png"), preload("res://art/ground_9.png")]
 const TORCH := preload("res://art/torch.png")
 const TORCHES: Array[Vector2] = [
 	Vector2(92, 128), Vector2(2708, 128), Vector2(92, 1610), Vector2(2708, 1610),

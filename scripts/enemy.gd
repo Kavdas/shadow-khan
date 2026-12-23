@@ -9,6 +9,10 @@ const SHAMAN := preload("res://art/shaman.png")
 const IMP := preload("res://art/imp.png")
 const WOLF := preload("res://art/wolf.png")
 const SHADE := preload("res://art/shade.png")
+const VIPER := preload("res://art/viper.png")
+const MIRAGE := preload("res://art/mirage.png")
+const IRONCLAD := preload("res://art/ironclad.png")
+const MOTH := preload("res://art/moth.png")
 const BONES := preload("res://art/bones.png")
 const SHIELD := preload("res://art/shield.png")
 const SPEAR := preload("res://art/spear.png")
@@ -18,10 +22,12 @@ const BOW := preload("res://art/bow.png")
 const ARROW := preload("res://art/arrow.png")
 
 ## Сколько длится замах и с какого расстояния враг начинает атаку.
-const WINDUP := {"raider": 0.38, "archer": 0.65, "brute": 0.85, "wolf": 0.38, "imp": 0.75, "guard": 0.6, "shaman": 1.1}
-const REACH := {"raider": 47.0, "archer": 340.0, "brute": 310.0, "wolf": 200.0, "imp": 58.0, "guard": 56.0, "shaman": 620.0}
+const WINDUP := {"raider": 0.38, "archer": 0.65, "brute": 0.85, "wolf": 0.38, "imp": 0.75, "guard": 0.6, "shaman": 1.1, "viper": 0.65, "mirage": 0.42, "ironclad": 0.6}
+const REACH := {"raider": 47.0, "archer": 340.0, "brute": 310.0, "wolf": 200.0, "imp": 58.0, "guard": 56.0, "shaman": 620.0, "viper": 330.0, "mirage": 54.0, "ironclad": 52.0}
 ## Простая толпа: идёт на героя и ранит касанием.
-const TOUCH := {"shade": 5.0, "bones": 7.0}
+const TOUCH := {"shade": 5.0, "bones": 7.0, "moth": 4.0}
+## Сквозь холодную броню железного воина проходит лишь такая доля удара оружием.
+const PLATE := 0.3
 const HEAL_R := 240.0
 const BLAST_R := 95.0
 
@@ -29,6 +35,8 @@ var kind := "raider"
 var elite := false   # вожак с сундуком
 var fled := false    # рассеялся перед боссом: без добычи и очков
 var bare := false    # щитоносец уже потерял щит
+var gone := false    # исчез: его не видно и нельзя ранить
+var blink := 2.0     # до следующего исчезновения морока
 var primed := false  # порох шайтана подожжён способностью игрока
 var blown := false   # порох уже взорвался
 var turn := 1.0      # в какую сторону кружит волк
@@ -50,10 +58,11 @@ func setup(w: World, k: String, pos: Vector2, hp_scale: float) -> void:
 	hp = max_hp
 	radius = d.radius
 	mass = d.mass
-	speed = d.speed * randf_range(0.92, 1.08)
+	speed = d.speed * randf_range(0.92, 1.08) * w.tune("speed")
 	color = d.color
 	rest = randf_range(0.2, 0.9)
 	turn = [-1.0, 1.0].pick_random()
+	blink = randf_range(1.5, 3.0)
 
 func make_elite() -> void:
 	elite = true
@@ -61,6 +70,10 @@ func make_elite() -> void:
 	hp = max_hp
 	mass *= 1.5
 	speed *= 1.08
+
+func damage(amount: float) -> void:
+	if not gone:
+		super(amount)
 
 func thrown() -> bool:
 	return hooked or push_vel.length() > 200.0
@@ -72,6 +85,7 @@ func launch(impulse: Vector2) -> void:
 	shove(impulse)
 
 func cancel() -> void:
+	gone = false
 	act = ""
 	act_t = 0.0
 	rest = maxf(rest, 0.35)
@@ -90,6 +104,10 @@ func drop_shield() -> void:
 		bare = true
 		world.burst(position, Color("c98a2b"), 12)
 		world.text(position + Vector2(0, -56), tr("SHIELD_OFF"), Color("fff0a8"), 20)
+
+## Огонь, лёд и оглушение открывают железного воина для обычных ударов.
+func plated() -> bool:
+	return kind == "ironclad" and burn_t <= 0.0 and chill_t <= 0.0 and stun_t <= 0.0
 
 func blocks(dir: Vector2) -> bool:
 	return kind == "guard" and not bare and stun_t <= 0.0 and dir.normalized().dot(facing) < -0.35
@@ -127,8 +145,25 @@ func _think(delta: float, hero: Hero) -> void:
 	var to := hero.position - position
 	var dist := to.length()
 	rest = maxf(rest - delta, 0.0)
+	if kind == "mirage":
+		blink -= delta
+		if gone:
+			if blink <= 0.0:
+				# Возникает сбоку от героя и бьёт не сразу: есть время отойти.
+				gone = false
+				blink = randf_range(3.0, 4.5)
+				rest = 0.45
+				position = world.clamp_pos(hero.position + Vector2.from_angle(randf() * TAU) * 92.0, radius)
+				last_pos = position
+				world.burst(position, Color("9a5fe0"), 8)
+			return
+		if blink <= 0.0 and act == "" and dist > 140.0:
+			gone = true
+			blink = 0.7
+			world.burst(position, Color("5b2f8f"), 8)
+			return
 	if act == "windup":
-		act_t -= delta
+		act_t -= delta * world.tune("haste")
 		if kind == "archer":
 			aim = to.normalized()
 		if act_t <= 0.0:
@@ -170,7 +205,9 @@ func _think(delta: float, hero: Hero) -> void:
 				rest = 0.8
 				world.hurt_hero(TOUCH[kind])
 		else:
-			position += want.rotated(sin(clock * 1.7 + turn * mass) * 0.25) * speed * delta
+			# Мотыльки летят рваным зигзагом.
+			var sway := sin(clock * 6.0 + turn * 3.0) * 0.9 if kind == "moth" else sin(clock * 1.7 + turn * mass) * 0.25
+			position += want.rotated(sway) * speed * delta
 		return
 	# Щитоносец поворачивается медленно, его можно обойти сбоку.
 	facing = Vector2.from_angle(rotate_toward(facing.angle(), want.angle(), 2.0 * delta)) if kind == "guard" and not bare else want
@@ -189,7 +226,7 @@ func _think(delta: float, hero: Hero) -> void:
 		act_t = WINDUP[kind]
 		aim = facing
 		return
-	if kind == "archer" and dist < 210.0 or kind == "shaman" and dist < 300.0:
+	if kind in ["archer", "viper"] and dist < 210.0 or kind == "shaman" and dist < 300.0:
 		position -= facing * speed * delta
 	elif dist > {"brute": radius + hero.radius, "shaman": 380.0}.get(kind, reach):
 		position += facing * speed * delta
@@ -219,6 +256,17 @@ func _strike(hero: Hero, dist: float) -> void:
 			rest = 1.1
 			if dist < radius + hero.radius + 32.0 and aim.dot(position.direction_to(hero.position)) > 0.5:
 				world.hurt_hero(13.0)
+		"viper":
+			rest = 2.6
+			world.venom(hero.position, 46.0, 0.75, 8.0, 2.5)
+		"mirage":
+			rest = 1.0
+			if dist < radius + hero.radius + 26.0:
+				world.hurt_hero(10.0)
+		"ironclad":
+			rest = 1.1
+			if dist < radius + hero.radius + 28.0:
+				world.hurt_hero(12.0)
 		"shaman":
 			rest = 2.4
 			if not world.heal_pack(self):
@@ -228,6 +276,8 @@ func _windup() -> float:
 	return 1.0 - act_t / float(WINDUP[kind]) if act == "windup" else 0.0
 
 func _draw() -> void:
+	if gone:
+		return
 	draw_shadow()
 	if elite:
 		draw_set_transform(Vector2(0, radius * 0.85), 0.0, Vector2(1.0, 0.45))
@@ -248,6 +298,8 @@ func _draw() -> void:
 			draw_circle(Vector2.ZERO, BLAST_R, Color(1, 0.3, 0.15, 0.1 + 0.12 * k))
 			draw_arc(Vector2.ZERO, BLAST_R, 0, TAU, 40, Color(1, 0.35, 0.2, 0.8), 3.0)
 			draw_arc(Vector2.ZERO, BLAST_R * k, 0, TAU, 40, Color(1, 0.75, 0.3, 0.6), 3.0)
+		elif kind == "viper":
+			draw_arc(Vector2.ZERO, radius + 12, 0, TAU * k, 24, Color(0.5, 0.95, 0.5, 0.7), 4.0)
 		elif kind == "shaman":
 			for i in 24:
 				var a := i * TAU / 24.0 + clock * 0.6
@@ -257,6 +309,12 @@ func _draw() -> void:
 	match kind:
 		"shade": sprite(SHADE, 4, int(clock * 7.0) % 4, Vector2(0, -4.0 + 2.0 * roundf(sin(clock * 4.0))))
 		"bones": sprite(BONES, 4, step_frame(), Vector2(0, bob()))
+		"viper": sprite(VIPER, 4, int(clock * 6.0) % 4, Vector2(-aim.x * 4.0 * k, bob()))
+		"mirage": sprite(MIRAGE, 4, int(clock * 6.0) % 4, Vector2(0, -2.0 + 2.0 * roundf(sin(clock * 4.0)) - 4.0 * k))
+		"moth": sprite(MOTH, 4, int(clock * 14.0) % 4, Vector2(0, -10.0 + 4.0 * roundf(sin(clock * 5.0))))
+		"ironclad":
+			sprite(IRONCLAD, 4, step_frame(), Vector2(-aim.x * 4.0 * k, bob()))
+			item(SABER, Vector2(side_sign() * 11, bob()), facing.angle() - side_sign() * (0.3 + k * 1.8), Vector2(3, 5))
 		"raider": _draw_raider(k)
 		"archer": _draw_archer(k)
 		"brute": _draw_brute(k)

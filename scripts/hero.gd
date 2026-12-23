@@ -5,10 +5,12 @@ const SKINS := {
 	"mergen": preload("res://art/hero.png"), "aisulu": preload("res://art/hero_aisulu.png"), "baksy": preload("res://art/hero_baksy.png"),
 	"batyr": preload("res://art/hero_batyr.png"), "otshy": preload("res://art/hero_otshy.png"), "barys": preload("res://art/hero_barys.png"),
 }
-const BOW := preload("res://art/bow.png")
+const WEAPON := {
+	"bow": preload("res://art/w_bow.png"), "knives": preload("res://art/w_knife.png"), "staff": preload("res://art/w_staff.png"),
+	"mace": preload("res://art/w_mace.png"), "pot": preload("res://art/w_pot.png"), "claws": preload("res://art/w_claws.png"),
+}
 const ARROW := preload("res://art/arrow.png")
 
-const ATTACK_RANGE := 300.0
 const DASH_SPEED := 1500.0
 const ACCEL := 3000.0
 ## Прицельный выстрел сильнее автоатаки: награда за точность.
@@ -27,11 +29,16 @@ var attack_cd := 0.0
 var volley := 0
 var rush_t := 0.0   # ускоренная стрельба после способности
 var skin: Texture2D = SKINS.mergen
+var weapon := "bow"
+var swing_side := 1.0   # удары ближнего боя идут то слева, то справа
 var face_t := 0.0
 var dash_t := 0.0
 var dash_dir := Vector2.ZERO
 var dash_hits: Array[Enemy] = []
 var dash_fire := false
+var dash_ice := false
+## Запас ускорений: бонусы вместе не могут торопить способности быстрее, чем он копится.
+var zeal := 1.0
 var dash_from := Vector2.ZERO
 
 func setup(w: World, pos: Vector2) -> void:
@@ -59,7 +66,15 @@ func stop() -> void:
 
 func cooldown_of(i: int) -> float:
 	var k := 1.0 - 0.2 * world.tal(slots[i] + "_cd")
-	return float(Data.ABILITIES[slots[i]].cd) * world.mods.cd * k
+	return float(Data.ABILITIES[slots[i]].cd) * maxf(world.mods.cd * k, Data.CD_FLOOR)
+
+## Приближает готовность всех способностей, кроме skip.
+func hurry(sec: float, skip := -1) -> void:
+	sec = minf(sec, zeal)
+	zeal -= sec
+	for i in 4:
+		if i != skip:
+			cds[i] = maxf(cds[i] - sec, 0.0)
 
 ## Меняет две способности местами вместе с их перезарядкой.
 func swap_slots(a: int, b: int) -> void:
@@ -81,7 +96,7 @@ func cast(i: int, aim: Vector2) -> bool:
 		return false
 	cds[i] = cooldown_of(i)
 	if randf() < world.mods.echo:
-		cds[i] = minf(cds[i], 0.4)
+		cds[i] *= 0.5
 		world.text(position + Vector2(0, -62), tr("ECHO"), Color("c9b8ff"), 20)
 	world.cast_done(i, slots[i], dir, aim)
 	return true
@@ -91,6 +106,7 @@ func start_dash(dir: Vector2) -> void:
 	dash_t = float(Data.ABILITIES.dash.range) / DASH_SPEED
 	dash_hits.clear()
 	dash_from = position
+	dash_ice = false
 	dash_fire = world.tal("dash_fire") > 0 or world.is_super("dash")
 
 func step(delta: float) -> void:
@@ -98,8 +114,9 @@ func step(delta: float) -> void:
 	attack_cd = maxf(attack_cd - delta, 0.0)
 	face_t = maxf(face_t - delta, 0.0)
 	rush_t = maxf(rush_t - delta, 0.0)
-	# Кровавая чаша: раненый герой колдует вдвое чаще.
-	var pace := 2.0 if hp < max_hp * 0.4 and world.gear("bowl") else 1.0
+	zeal = minf(zeal + 0.25 * delta, 1.0)
+	# Кровавая чаша: раненый герой колдует чаще.
+	var pace := world.by_rank("bowl", [1.2, 1.35, 1.5]) if hp < max_hp * 0.4 and world.gear("bowl") else 1.0
 	for i in 4:
 		cds[i] = maxf(cds[i] - delta * pace, 0.0)
 	if dash_t > 0.0:
@@ -123,7 +140,7 @@ func _move(delta: float) -> void:
 		coasting = true
 		want = wish.normalized() * top
 	elif target:
-		if position.distance_to(target.position) > ATTACK_RANGE * 0.9:
+		if position.distance_to(target.position) > reach() * 0.9:
 			want = position.direction_to(target.position) * top
 	elif not coasting:
 		var d := position.distance_to(goal)
@@ -136,38 +153,66 @@ func _move(delta: float) -> void:
 	if face_t <= 0.0 and vel.length() > 20.0:
 		facing = vel.normalized()
 
-## Стрельба не мешает бегу: сначала ручной прицел, затем выбранная цель, затем автоатака.
+func reach() -> float:
+	var r: float = Data.WEAPONS[weapon].reach
+	return r * grown() if weapon in Data.MELEE else r
+
+## «Острая сталь» луку и посоху даёт лишнюю цель, а остальным размах.
+func grown() -> float:
+	return 1.0 + 0.15 * world.mods.pierce
+
+## Атака не мешает бегу: сначала ручной прицел, затем выбранная цель, затем автоатака.
 func _shoot() -> void:
 	if attack_cd > 0.0:
 		return
 	if firing:
 		var dir := position.direction_to(aim_point)
-		_loose(dir if dir != Vector2.ZERO else facing, AIM_BONUS + world.mods.aim)
+		_loose(dir if dir != Vector2.ZERO else facing, AIM_BONUS + world.mods.aim, aim_point)
 		return
 	var e := target
-	if e == null or position.distance_to(e.position) > ATTACK_RANGE:
-		e = world.nearest_enemy(position, ATTACK_RANGE) if Save.auto_attack else null
+	var far := reach() + (12.0 if weapon in Data.MELEE else 0.0)
+	if e == null or position.distance_to(e.position) > far:
+		e = world.nearest_enemy(position, far) if Save.auto_attack else null
 	if e:
-		_loose(position.direction_to(e.position), 1.0)
+		_loose(position.direction_to(e.position), 1.0, e.position)
 
-func _loose(dir: Vector2, power: float) -> void:
-	attack_cd = 0.6 / world.mods.atk / (1.6 if rush_t > 0.0 else 1.0)
+func _loose(dir: Vector2, power: float, at: Vector2) -> void:
+	var arm: Dictionary = Data.WEAPONS[weapon]
+	attack_cd = arm.gap / world.mods.atk / (1.6 if rush_t > 0.0 else 1.0)
 	volley += 1
 	_face(dir)
+	var triple: bool = world.mods.twin > 0 and volley % 3 == 0
 	var spread: Array[float] = [0.0]
-	if world.mods.twin > 0 and volley % 3 == 0:
+	if triple:
 		spread = [-0.16, 0.0, 0.16]
 	# Лишние стрелы персонажа ложатся веером между остальными.
 	for i in int(world.mods.arrows):
 		spread.append(0.09 * (1 if i % 2 == 0 else -1) * (i / 2 + 1))
 	var hot: bool = world.mods.ember > 0 and volley % int(world.mods.ember) == 0
-	if world.gear("string") and volley % (3 if "tengri" in world.bag else 6) == 0:
+	if world.gear("string") and volley % int(world.by_rank("string", [8, 6, 5])) == 0:
 		var e := world.nearest_enemy(position + dir * 150.0, 330.0)
 		if e:
-			world._chain(e, 14.0 * world.spell(), 3, false)
-	for a in spread:
-		var d := dir.rotated(a)
-		world.add_shot(position + d * 14.0, d * 760.0, 10.0 * power, true, hot)
+			world._chain(e, 10.0 * world.spell(), 3, false)
+	var dmg: float = arm.dmg * power
+	match weapon:
+		"mace":
+			swing_side = -swing_side
+			world.swing(dir, reach(), TAU if triple else arm.arc, dmg, volley % 3 == 0, hot)
+		"claws":
+			swing_side = -swing_side
+			world.swing(dir, reach(), arm.arc, dmg, false, hot)
+			if volley % 4 == 0:
+				for a: float in ([-0.35, 0.0, 0.35] if world.mods.twin > 0 else [0.0]):
+					world.throw("wave", dir.rotated(a), dmg * 1.4, hot, at)
+		"pot":
+			for a in spread:
+				world.throw("pot", dir.rotated(a * 1.8), dmg, hot, at)
+		"knives", "staff":
+			for a in spread:
+				world.throw(weapon, dir.rotated(a * (1.0 if weapon == "knives" else 3.0)), dmg, hot, at)
+		_:
+			for a in spread:
+				world.throw("arrow", dir.rotated(a), dmg, hot, at)
 
 func _face(dir: Vector2) -> void:
 	facing = dir
@@ -185,9 +230,35 @@ func _draw() -> void:
 		for i in 3:
 			sprite(skin, 4, 1, -dash_dir * (3 - i) * 22.0, 0.2 + 0.15 * i)
 	sprite(skin, 4, step_frame(), Vector2(0, bob()))
-	_draw_bow(Vector2(0, -4 + bob()), clampf(attack_cd / 0.6, 0.0, 1.0))
+	_draw_weapon(Vector2(0, -4 + bob()), clampf(attack_cd * world.mods.atk / float(Data.WEAPONS[weapon].gap), 0.0, 1.0))
 	draw_status()
 	draw_bar(Color("5fd6b8"), 48)
+
+## k: 1 сразу после атаки, 0 когда оружие снова готово.
+func _draw_weapon(at: Vector2, k: float) -> void:
+	var tex: Texture2D = WEAPON[weapon]
+	var f := side_sign()
+	match weapon:
+		"bow":
+			_draw_bow(at, k)
+		"mace", "claws":
+			# Замах через спину, удар за первую треть, затем возврат.
+			var hit := clampf((1.0 - k) / 0.35, 0.0, 1.0)
+			var turn := lerpf(-1.5, 1.4, hit) * swing_side if k > 0.0 else -0.7 * f
+			var hand := at + Vector2(0, 6) + facing.rotated(turn * 0.6) * (13.0 if weapon == "mace" else 16.0)
+			item(tex, hand, facing.angle() + turn, Vector2(4, 5.5) if weapon == "mace" else Vector2(3, 6.5))
+			if weapon == "claws":
+				item(tex, at + Vector2(0, 8) - facing.rotated(turn * 0.5) * 6.0 + facing * 8.0, facing.angle() - turn * 0.5, Vector2(3, 6.5))
+		"knives":
+			# Пока кинжал в полёте, рука пуста.
+			if k < 0.45:
+				item(tex, at + Vector2(0, 6) + facing * 15.0, facing.angle(), Vector2(3, 3.5))
+			item(tex, at + Vector2(-f * 12, 10), PI / 2.0 + f * 0.5, Vector2(3, 3.5))
+		"staff":
+			item(tex, at + Vector2(f * 15, 12) + facing * 4.0 * k, -PI / 2.0 + f * (0.12 + 0.5 * k), Vector2(8, 5.5))
+		"pot":
+			if k < 0.5:
+				item(tex, at + Vector2(f * 14, -4.0 - 6.0 * (0.5 - k)), 0.0 if f > 0 else PI, Vector2(6, 7))
 
 func _draw_bow(at: Vector2, recoil: float) -> void:
 	var c := at + facing * (17.0 - recoil * 5.0)
@@ -195,6 +266,6 @@ func _draw_bow(at: Vector2, recoil: float) -> void:
 	var side := facing.orthogonal() * 13.0
 	var nock := c - facing * (5.0 + 8.0 * (1.0 - recoil))
 	draw_polyline(PackedVector2Array([c - facing * 5.0 + side, nock, c - facing * 5.0 - side]), Color("f5ecd8"), 2.0)
-	item(BOW, c, a, Vector2(8, 8))
+	item(WEAPON.bow, c, a, Vector2(9, 9.5))
 	if recoil < 0.6:
 		item(ARROW, nock, a, Vector2(1, 3.5))

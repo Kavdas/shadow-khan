@@ -31,6 +31,12 @@
 4. Дай ссылку 5–10 знакомым. Черновик виден только тебе, поэтому для них выбери Restricted с паролем или сразу Public.
 5. Когда всё в порядке, переключи на Public.
 
+## История для описания (выложить вместе с версией 0.12)
+
+> One day the sun did not rise. Night covered the steppe, and a horde of shadows came with it, led by a horned Khan. The last warriors and shamans light their fires and go out to meet him. But there is a man beneath the Khan's crown, and the real enemy waits deeper, under the earth.
+>
+> The whole story is here, nine chapters, with short scenes between them. Four difficulty levels: Easy for a first run, Normal, Hard with extra gold, and Nightmare for those who finish the story.
+
 ## Оформление страницы
 
 Страница: https://kavdas.itch.io/shadow-khan. Кнопка Edit theme вверху страницы:
@@ -48,8 +54,8 @@
 >
 > Shadow Khan is a horde survival roguelite where you actively cast your abilities and combine them. Hold out through the night, gather gold, level up and break the shroud of the boss waiting at the end.
 >
-> - 3 chapters, each with its own land, horde and boss: a giant wolf, a stone warden and the Shadow Khan
-> - 6 heroes with their own abilities and perks, unlocked with the gold you bring back
+> - 9 chapters, each with its own land, horde and boss: from a giant wolf to a seven-headed witch
+> - 6 heroes, each with a unique weapon and abilities, unlocked with the gold you bring back
 > - 12 abilities that change each other: fire storms, burning arrow rain, ice explosions. Upgrade one to level 5 and it becomes a super ability
 > - 12 items from chests: find both halves of a pair and they merge into a legendary one
 > - 22 rewards of three rarities and 7 permanent upgrades in your yurt
@@ -77,8 +83,8 @@
 >
 > «Хан Теней» это выживание в орде, где способности применяешь ты сам и складываешь их в комбо. Продержись ночь, собирай золото, расти в уровне и сорви покров с босса.
 >
-> - 3 главы со своей землёй, ордой и боссом: огромный волк, каменный страж и сам Хан Теней
-> - 6 персонажей со своими способностями и свойствами, открываются за золото
+> - 9 глав со своей землёй, ордой и боссом: от огромного волка до семиголовой Жалмауыз Кемпир
+> - 6 персонажей, у каждого своё оружие и свои способности, открываются за золото
 > - 12 способностей, которые меняют друг друга. На 5 уровне способность становится супер-версией
 > - 12 предметов из сундуков: две половины пары соединяются в легендарный предмет
 > - 22 награды трёх редкостей и 7 постоянных улучшений в юрте

@@ -5,13 +5,10 @@ cd "$(dirname "$0")"
 GODOT="${GODOT:-$(command -v godot || echo "$HOME/.local/bin/godot")}"
 "$GODOT" --headless --import >/dev/null 2>&1
 mkdir -p build; rm -f build/test-*.log
-pids=()
-for part in rules abilities heroes input horde night0 night1 night2 forever boss; do
-	"$GODOT" --headless res://tests/test.tscn -- "$part" >"build/test-$part.log" 2>&1 &
-	pids+=($!)
-done
 failed=0
-for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+# Части независимы и идут параллельно, но не больше шести сразу, чтобы не перегрузить компьютер.
+printf '%s\n' night8 night7 night6 "boss iron shadow kempir" night5 night4 night3 "boss alpha stone khan" "boss aidahar albasty dev" forever night2 night1 night0 rules abilities heroes input horde |
+	GODOT="$GODOT" xargs -P 6 -I{} sh -c 'set -- {}; "$GODOT" --headless res://tests/test.tscn -- "$@" >"build/test-$1${2:-}.log" 2>&1' || failed=1
 cat build/test-*.log
 if grep -q "SCRIPT ERROR" build/test-*.log; then failed=1; fi
 [ "$failed" = 0 ] || { echo "Тесты не прошли, сборка остановлена"; exit 1; }

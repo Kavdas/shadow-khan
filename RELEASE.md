@@ -28,14 +28,14 @@
 - [ ] Анкета о контенте: раздел об ИИ касается прежде всего контента в игре (арт, звук, тексты, перевод). Тексты этого прототипа написаны ИИ, код и рисованная им графика, музыка и звуки тоже. Опиши это честно, если они останутся.
 - [ ] Вписать App ID и Depot ID в `steam/app_build.vdf`, загрузить сборку через steamcmd.
 - [ ] Поставить аддон GodotSteam. `scripts/platform.gd` подхватит его сам, но с настоящим Steam это ещё не проверено.
-- [ ] Завести достижения: `FIRST_WIN`, `BOSS_alpha`, `BOSS_stone`, `BOSS_khan`, `SUPER` (первая супер-способность), `FORGE` (первый легендарный предмет) и `COMBO_` + `IMPACT`, `BORDER`, `FIREHOOK`, `SPREAD`, `STEAM`, `SHATTER`, `CONDUCT`, `FIREDASH`, `FIRESTORM`, `FIRERAIN`, `DETONATE`, `HUNT`.
+- [ ] Завести достижения: `FIRST_WIN`, `BOSS_alpha`, `BOSS_stone`, `BOSS_khan`, `BOSS_aidahar`, `BOSS_albasty`, `BOSS_dev`, `BOSS_iron`, `BOSS_shadow`, `BOSS_kempir`, `STORY_END` (финал истории), `SUPER` (первая супер-способность), `FORGE` (первый легендарный предмет) и `COMBO_` + `IMPACT`, `BORDER`, `FIREHOOK`, `SPREAD`, `STEAM`, `SHATTER`, `CONDUCT`, `FIREDASH`, `FIRESTORM`, `FIRERAIN`, `DETONATE`, `HUNT`, `ICESTORM`, `HAIL`, `ICEHOOK`, `SHARDS`, `ICEDASH`, `THUNDER`, `ROD`, `RESOUND`, `GUST`, `VOLLEY`, `STORMHUNT`.
 - [Steam Direct](https://partner.steamgames.com/steamdirect), [взнос](https://partner.steamgames.com/doc/gettingstarted/appfee), [выпуск](https://partner.steamgames.com/doc/store/releasing), [анкета](https://partner.steamgames.com/doc/gettingstarted/contentsurvey), [загрузка](https://partner.steamgames.com/doc/sdk/uploading)
 
 ## Чего не хватает для платной версии
 
 - [ ] Свой художественный стиль, музыка, обложка и трейлер
-- [x] 3 главы с боссами, орда, прокачка между забегами
-- [ ] Больше глав, врагов и способностей, улучшение самих способностей
+- [x] 9 глав с боссами и финалом, орда, прокачка между забегами
+- [ ] Больше врагов и способностей, улучшение самих способностей
 - [ ] Обучение, управление с геймпада
 - [ ] Проверка на Windows и на слабых компьютерах
 - [ ] Лицензии Godot и его компонентов в титрах

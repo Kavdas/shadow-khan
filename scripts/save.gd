@@ -2,14 +2,19 @@ extends Node
 ## Настройки и рекорд. Файл user://save.cfg подходит для Steam Cloud.
 
 const PATH := "user://save.cfg"
-const LAYOUT: Array[String] = ["hook", "wall", "push", ""]
+const LAYOUT: Array[String] = ["hook", "", "", ""]
 var best := 0
 ## Сколько глав пройдено, золото для юрты и купленные там улучшения (id -> уровень).
 var cleared := 0
 var gold := 0
 var camp := {}
-## Рекорд бесконечной ночи в секундах и привычные места стартовых способностей.
-var best_time := 0
+## Рекорды бесконечной ночи в секундах: у каждой сложности свой.
+var best_times := {}
+## Выбранная сложность, лучшая пройденная у каждой главы (номер -> сложность) и просмотренные сцены.
+var difficulty := "easy"
+var done := {}
+var seen: Array[String] = []
+## Привычные места стартовых способностей.
 var layout: Array[String]:
 	get:
 		if not layouts.has(hero):
@@ -37,7 +42,7 @@ var persist := true
 ## Стартовые места способностей персонажа.
 static func home(id: String) -> Array[String]:
 	var out: Array[String] = []
-	out.assign(Data.HEROES[id].start + [""])
+	out.assign(Data.HEROES[id].start + ["", "", ""])
 	return out
 
 func _ready() -> void:
@@ -49,7 +54,7 @@ func _ready() -> void:
 		best = c.get_value("run", "best", 0)
 		cleared = clampi(int(c.get_value("run", "cleared", 0)), 0, Data.CHAPTERS.size())
 		gold = maxi(int(c.get_value("run", "gold", 0)), 0)
-		best_time = maxi(int(c.get_value("run", "best_time", 0)), 0)
+		_load_progress(c)
 		var bought: Variant = c.get_value("run", "heroes", [])
 		if bought is Array:
 			for id: String in Data.HEROES:
@@ -65,7 +70,8 @@ func _ready() -> void:
 				var places: Variant = saved.get(id)
 				var own := home(id)
 				if places is Array and places.size() == 4 and own.all(func(a: String) -> bool: return a in places):
-					own.assign(places)
+					# До 0.9 у героя сразу было три способности: оставляем место только стартовой.
+					own.assign(places.map(func(a: String) -> String: return a if a in Data.HEROES[id].start else ""))
 					layouts[id] = own
 		var had: Variant = c.get_value("run", "camp", {})
 		if had is Dictionary:
@@ -86,6 +92,23 @@ func _ready() -> void:
 			if Binds.valid(list, id):
 				binds[id] = list
 	apply()
+
+## До 0.10 сложность была одна, нынешняя «обычная»: прежние победы и рекорд остаются за ней.
+func _load_progress(c: ConfigFile) -> void:
+	var old := cleared > 0 or best > 0
+	var level: Variant = c.get_value("run", "difficulty", "normal" if old else "easy")
+	difficulty = level if level is String and level in Data.difficulties(cleared) else "normal"
+	var times: Variant = c.get_value("run", "best_times", {"normal": c.get_value("run", "best_time", 0)})
+	var wins: Variant = c.get_value("run", "done", {})
+	for id: String in Data.DIFFICULTY:
+		if times is Dictionary and int(times.get(id, 0)) > 0:
+			best_times[id] = int(times[id])
+	for i in cleared:
+		var how: Variant = wins.get(i, "normal") if wins is Dictionary else "normal"
+		done[i] = how if how is String and Data.DIFFICULTY.has(how) else "normal"
+	var scenes: Variant = c.get_value("run", "seen", [])
+	if scenes is Array:
+		seen.assign(scenes.filter(func(s: Variant) -> bool: return s is String))
 
 func apply() -> void:
 	TranslationServer.set_locale(lang)
@@ -109,7 +132,10 @@ func store() -> void:
 	c.set_value("run", "cleared", cleared)
 	c.set_value("run", "gold", gold)
 	c.set_value("run", "camp", camp)
-	c.set_value("run", "best_time", best_time)
+	c.set_value("run", "best_times", best_times)
+	c.set_value("run", "difficulty", difficulty)
+	c.set_value("run", "done", done)
+	c.set_value("run", "seen", seen)
 	c.set_value("run", "heroes", heroes)
 	c.set_value("run", "hero", hero)
 	c.set_value("opt", "layouts", layouts)

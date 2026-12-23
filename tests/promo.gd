@@ -46,6 +46,7 @@ func _ready() -> void:
 	Save.hero = "mergen"
 	Save.layouts = {}
 	Save.cleared = 0
+	Save.seen.assign(Story.SCENES.keys())
 	Save.fullscreen = false
 	Save.lang = args[1]
 	Save.scheme = "mouse"

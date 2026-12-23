@@ -15,7 +15,9 @@ const DUEL := Vector2(1180, 520)
 const GOLD: Array[Texture2D] = [preload("res://art/gold_1.png"), preload("res://art/gold_2.png"), preload("res://art/gold_3.png")]
 const CHEST := preload("res://art/chest.png")
 const KUMIS := preload("res://art/kumis.png")
+const KAZY := preload("res://art/kazy.png")
 const BOULDER := preload("res://art/boulder.png")
+const ROLL_R := 38.0
 const MAX_DROPS := 220
 const SHADE_FIRE := Color(0.62, 0.5, 1.9)
 const FIRE := preload("res://art/fire.png")
@@ -37,6 +39,11 @@ var particles: Array[Dictionary] = []
 var texts: Array[Dictionary] = []
 var bolts: Array[Dictionary] = []
 var rings: Array[Dictionary] = []
+var rolls: Array[Dictionary] = []     # валуны дэва
+## Сколько глав сюжета открыто: дальше бесконечная ночь не заглядывает.
+var reached := 3
+var slashes: Array[Dictionary] = []   # следы ударов ближнего боя
+var beams: Array[Dictionary] = []     # лучи солнца из Кемпир
 var strikes: Array[Dictionary] = []   # удары с неба: метка на земле, затем урон
 var drops: Array[Dictionary] = []
 ## Границы боя: вся карта или круг поединка с боссом.
@@ -49,6 +56,8 @@ var t := 0.0        # время орды; на поединке стоит
 var boss_at := 0.0
 var event_i := 0
 var spawn_t := 0.0
+var food_t := 20.0
+var duel_food := false   # на поединке казы падает один раз, когда герою плохо
 var far_t := 0.0
 var endless := false
 var bosses_met := 0
@@ -59,6 +68,14 @@ var ground: Floor
 var talents := {}
 var levels := {}
 var bag: Array[String] = []
+var ranks := {}     # уровень предмета, 1..RANK_MAX
+var kit: Array = Data.ABILITIES.keys()   # способности этого персонажа
+## Сложность сейчас и самая лёгкая за забег: по второй считаются золото и рекорды.
+var difficulty := "normal"
+var rated := "normal"
+var say := ""        # реплика босса
+var say_t := 0.0
+var paid := 0       # сколько золота этого забега уже отдано игроку
 var finds := 0      # сколько сундуков ждёт выбора предмета
 var learned := 0    # сколько улучшений способностей взято за забег
 var casts := 0
@@ -67,6 +84,7 @@ var bell_t := 0.0
 var later: Array[Dictionary] = []   # отложенные удары супер-способностей
 var news := ""
 var news_t := 0.0
+var news_args: Array = []
 var met := {}
 var level := 1
 var xp := 0.0
@@ -160,24 +178,56 @@ func go_endless() -> void:
 	endless = true
 	bounds = ARENA
 	boss_at = t + Data.ENDLESS_STEP
-	event_at = t + Data.EVENT_STEP
+	event_at = t + Data.BREATHER + Data.EVENT_STEP
+	spawn_t = Data.BREATHER
 	running = true
 
 func minutes_over() -> float:
 	return maxf(t - float(plan().time), 0.0) / 60.0 if chapter >= 0 else 0.0
 
+## Поменять сложность можно и посреди забега: новые враги приходят уже по ней.
+func set_difficulty(id: String) -> void:
+	difficulty = id
+	if Data.grade(id) < Data.grade(rated):
+		rated = id
+
+func tune(what: String) -> float:
+	return Data.DIFFICULTY[difficulty][what]
+
+## На высокой сложности ночь разгорается постепенно, а не бьёт с первой минуты.
+func ramp() -> float:
+	return lerpf(tune("start"), 1.0, clampf(t / Data.RAMP, 0.0, 1.0))
+
+## Сколько золота забега достанется игроку.
+func purse() -> int:
+	return int(Data.purse(gold) * Data.DIFFICULTY[rated].gold)
+
 func hp_scale() -> float:
 	if chapter < 0:
 		return 1.0
 	if forever:
-		return (1.0 + 0.2 * t / 60.0) * pow(1.33, minutes_over())
-	return float(plan().scale) * (1.0 + 0.16 * t / 60.0) * (1.0 + 0.25 * minutes_over())
+		return tune("foe_hp") * ramp() * (1.0 + 0.2 * t / 60.0) * pow(1.42, minutes_over())
+	return tune("foe_hp") * ramp() * float(plan().scale) * (1.0 + 0.16 * t / 60.0) * pow(1.28, minutes_over())
 
 ## Насколько больнее бьют враги.
 func bite() -> float:
+	var hard := tune("boss_bite") if boss else tune("foe_bite") * ramp()
 	if forever:
-		return (1.0 + 0.05 * t / 60.0) * pow(1.22, minutes_over())
-	return 1.0 + 0.12 * maxi(chapter, 0) + 0.12 * minutes_over()
+		return hard * (1.0 + 0.05 * t / 60.0) * pow(1.28, minutes_over())
+	return hard * Data.BITE[maxi(chapter, 0)] * pow(1.25, minutes_over())
+
+## Сносит героя вместе с точкой, куда он идёт: стоящего уносит, идущий навстречу держится.
+func drift(shift: Vector2) -> void:
+	if hero.dash_t > 0.0:
+		return
+	var was := hero.position
+	hero.position = clamp_pos(was + shift, hero.radius)
+	if hero.position.distance_to(hero.goal) < 40.0 or was.distance_to(hero.goal) < 12.0:
+		hero.goal += hero.position - was
+
+## Музыка боя: ниже степи она тяжелее.
+func theme() -> String:
+	return "deep" if chapter >= Data.ACT_SIZE else "battle"
 
 ## Поединок: толпа рассеивается, вокруг встаёт стена теней.
 func enter_boss(kind: String) -> void:
@@ -187,6 +237,8 @@ func enter_boss(kind: String) -> void:
 	_reap()
 	pools.clear()
 	strikes.clear()
+	rolls.clear()
+	beams.clear()
 	shots.clear()
 	later.clear()
 	fields.clear()
@@ -199,7 +251,11 @@ func enter_boss(kind: String) -> void:
 	hero.stop()
 	boss = spawn(kind, c + Vector2(0, -120)) as Boss
 	bosses_met += 1
+	duel_food = true
 	ring(boss.position, 200.0, Color("7d5bd0"))
+	if not endless:
+		say = "SAY_" + kind
+		say_t = 6.0
 	text(c + Vector2(0, -20), tr("BOSS_" + kind), Color("c9b8ff"), 46, 1.8)
 	Sfx.play("boom")
 	Sfx.music("boss")
@@ -213,6 +269,8 @@ func _boss_fell() -> void:
 	boss = null
 	pools.clear()
 	strikes.clear()
+	rolls.clear()
+	beams.clear()
 	shots.clear()
 	hooks.clear()
 	dark_to = 0.0
@@ -222,11 +280,13 @@ func _boss_fell() -> void:
 	if endless:
 		bounds = ARENA
 		boss_at = t + (Data.FOREVER_STEP if forever else Data.ENDLESS_STEP)
-		event_at = t + Data.EVENT_STEP * 0.5
+		event_at = t + Data.BREATHER + Data.EVENT_STEP * 0.5
+		spawn_t = Data.BREATHER
+		text(hero.position + Vector2(0, -110), tr("BREATHER"), Color("5fd6b8"), 30, 2.4)
 		if forever:
-			chapter = bosses_met % Data.CHAPTERS.size()
+			chapter = bosses_met % reached
 			_lay_ground()
-		Sfx.music("battle")
+		Sfx.music(theme())
 		drop("chest", hero.position + Vector2(0, -60), 0)
 	else:
 		running = false
@@ -254,6 +314,76 @@ func _step_pools(delta: float) -> void:
 			hurt_hero(5.0)
 			pool_tick = 0.5
 
+func puddle(pos: Vector2, r: float, sec: float) -> void:
+	pools.append({"pos": clamp_pos(pos, 10.0), "r": r, "t": sec, "c": Color(0.12, 0.4, 0.16), "edge": Color("9fd86b")})
+
+## Плевок ядом: метка, удар и лужа на месте.
+func venom(pos: Vector2, r: float, delay: float, dmg: float, stay: float) -> void:
+	strike(pos, r, delay, dmg)
+	strikes.back().venom = stay
+
+## Железные шипы: сначала метка, потом они торчат из земли и ранят.
+func spikes(pos: Vector2, r: float, delay: float, stay: float) -> void:
+	strike(pos, r, delay, 12.0)
+	strikes.back().iron = stay
+
+## Вспышка луча: только рисунок, попадание считает босс.
+func beam(a: Vector2, b: Vector2) -> void:
+	beams.append({"a": a, "b": b, "t": 0.28})
+
+func roll(pos: Vector2, vel: Vector2) -> void:
+	rolls.append({"pos": clamp_pos(pos, ROLL_R), "vel": vel, "t": 6.0, "bumps": 0, "back": false, "safe": 0.0})
+
+## Способность, что отбрасывает врагов, отбрасывает и валун.
+func deflect(reach: float, dir := Vector2.ZERO, half := PI) -> void:
+	for o in rolls:
+		var to: Vector2 = o.pos - hero.position
+		if to.length() < reach + ROLL_R and (dir == Vector2.ZERO or absf(dir.angle_to(to)) <= half + 0.2):
+			o.vel = (dir if dir != Vector2.ZERO else to.normalized()) * 640.0
+			o.back = true
+			o.safe = 0.8
+			burst(o.pos, Color("d9b58a"), 8)
+
+func _step_rolls(delta: float) -> void:
+	for i in range(rolls.size() - 1, -1, -1):
+		var o := rolls[i]
+		o.t -= delta
+		o.safe -= delta
+		var next: Vector2 = o.pos + o.vel * delta
+		o.pos = clamp_pos(next, ROLL_R)
+		if randf() < 0.5:
+			particle(o.pos + Vector2(randf_range(-20, 20), 24), Vector2.ZERO, Color("a8623f"), 0.3)
+		if o.pos != next:
+			# Отскок от стены: теперь валун опасен и для самого дэва.
+			if absf(o.pos.x - next.x) > 0.01:
+				o.vel.x *= -1.0
+			if absf(o.pos.y - next.y) > 0.01:
+				o.vel.y *= -1.0
+			o.bumps += 1
+			o.back = true
+			shake(4.0)
+			Sfx.play("hit", 0.6)
+		var over: bool = o.t <= 0.0 or o.bumps > 2
+		if o.safe <= 0.0 and hero.position.distance_to(o.pos) < ROLL_R + hero.radius * 0.6:
+			hurt_hero(30.0)
+			o.safe = 0.9
+		for e in enemies:
+			if over or e.dead or e.position.distance_to(o.pos) > ROLL_R + e.radius:
+				continue
+			if e == boss:
+				if o.back:
+					text(boss.position + Vector2(0, -125), tr("RETURNED"), Color("ffe08a"), 27, 1.0)
+					hit(boss, 90.0)
+					crack(boss, 2)
+					over = true
+			elif not e.thrown():
+				e.launch(o.vel.normalized() * 600.0)
+				hit(e, 40.0)
+		if over:
+			burst(o.pos, Color("a8623f"), 24)
+			Sfx.play("boom", 1.2)
+			rolls.remove_at(i)
+
 ## Метка на земле, через секунду падает камень.
 func strike(pos: Vector2, r: float, delay: float, dmg: float) -> void:
 	strikes.append({"pos": clamp_pos(pos, 10.0), "r": r, "t": delay, "life": delay, "dmg": dmg})
@@ -265,10 +395,23 @@ func _step_strikes(delta: float) -> void:
 		if s.t > 0.0:
 			continue
 		strikes.remove_at(i)
-		ring(s.pos, s.r, Color("d9b58a"))
-		burst(s.pos, Color("6d6a85"), 14)
-		shake(5.0)
-		Sfx.play("hit", 0.6)
+		if s.has("venom"):
+			puddle(s.pos, s.r * 0.9, s.venom)
+			burst(s.pos, Color("9fd86b"), 10)
+			Sfx.play("hit", 1.4)
+		elif s.has("iron"):
+			pools.append({"pos": s.pos, "r": s.r * 0.9, "t": s.iron, "c": Color(0.12, 0.14, 0.18), "edge": Color("aaa6bd"), "iron": true})
+			burst(s.pos, Color("aaa6bd"), 6)
+			Sfx.play("hit", 0.8)
+		elif s.has("ember"):
+			pools.append({"pos": s.pos, "r": s.r * 0.8, "t": s.ember, "c": Color(0.45, 0.14, 0.05), "edge": Color("ff8a3d")})
+			burst(s.pos, Color("ff8a3d"), 14)
+			Sfx.play("boom", 1.5)
+		else:
+			ring(s.pos, s.r, Color("d9b58a"))
+			burst(s.pos, Color("6d6a85"), 14)
+			shake(5.0)
+			Sfx.play("hit", 0.6)
 		if hero.position.distance_to(s.pos) < s.r + hero.radius * 0.4:
 			hurt_hero(s.dmg)
 
@@ -277,8 +420,10 @@ func step(delta: float) -> void:
 	ward_t = maxf(ward_t - delta, 0.0)
 	bell_t = maxf(bell_t - delta, 0.0)
 	_step_horde(delta)
+	_step_food(delta)
 	_step_pools(delta)
 	_step_strikes(delta)
+	_step_rolls(delta)
 	hero.step(delta)
 	_step_walls(delta)
 	_step_hooks(delta)
@@ -310,18 +455,26 @@ func spawn(kind: String, pos: Vector2) -> Enemy:
 	var hp := hp_scale()
 	if big:
 		# Первый босс главы идёт по своей таблице, в бесконечной ночи они крепнут.
-		hp = 1.0 + 0.35 * minutes_over() if endless else 1.0
+		hp = pow(1.35, minutes_over()) if endless else 1.0
 		if forever:
 			# Ранний босс слабее: к нему герой приходит с меньшим набором наград.
-			hp = (0.3 + 0.085 * t / 60.0) * pow(1.25, minutes_over())
+			hp = (0.3 + 0.085 * t / 60.0) * pow(1.15, minutes_over())
+		hp *= tune("boss_hp")
 	e.setup(self, kind, pos, hp)
 	enemies.append(e)
 	add_child(e)
 	if kind in Data.NEWCOMERS and not met.has(kind):
-		met[kind] = true
-		news = kind
-		news_t = 8.0
+		tell(kind)
 	return e
+
+## Подсказка справа от способностей, каждая один раз за забег.
+func tell(id: String, args: Array = []) -> void:
+	if met.has(id):
+		return
+	met[id] = true
+	news = id
+	news_args = args
+	news_t = 9.0
 
 ## Точка сразу за краем экрана.
 func spawn_pos() -> Vector2:
@@ -347,6 +500,13 @@ func _pick_kind() -> String:
 	for part: Array in plan().mix:
 		if t >= part[0]:
 			mix = part[1]
+	mix = mix.duplicate()
+	if forever and chapter >= Data.ACT_SIZE:
+		# На землях нижнего мира к толпе присоединяются его жители.
+		mix.merge({"viper": 1.2, "mirage": 1.2} if chapter < 2 * Data.ACT_SIZE else {"ironclad": 1.2, "moth": 4.0})
+	for shooter: Array in [["archer", Data.ARCHER_MAX], ["viper", Data.VIPER_MAX], ["ironclad", Data.IRON_MAX]]:
+		if mix.has(shooter[0]) and enemies.filter(func(e: Enemy) -> bool: return e.kind == shooter[0] and not e.dead).size() >= shooter[1]:
+			mix.erase(shooter[0])
 	var total := 0.0
 	for kind: String in mix:
 		total += mix[kind]
@@ -364,12 +524,12 @@ func _step_horde(delta: float) -> void:
 	var c := plan()
 	t += delta
 	if t >= boss_at - 1.5:
-		# Перед боссом всё золото с карты слетается к герою.
+		# Перед боссом золото и сундуки с карты слетаются к герою.
 		for d in drops:
-			d.pull = d.pull or d.what == "gold"
+			d.pull = d.pull or d.what in ["gold", "chest"]
 	if t >= boss_at:
 		var first := 0 if forever else Data.BOSSES.find(c.boss)
-		enter_boss(Data.BOSSES[(first + bosses_met) % Data.BOSSES.size()])
+		enter_boss(Data.BOSSES[(first + bosses_met) % (reached if forever else maxi(reached, chapter + 1))])
 		return
 	while event_i < c.events.size() and t >= c.events[event_i][0]:
 		_event(c.events[event_i])
@@ -378,11 +538,11 @@ func _step_horde(delta: float) -> void:
 		event_at = t + Data.EVENT_STEP
 		_endless_event()
 	var k := minf(t / c.time, 1.0)
-	var limit := lerpf(c.crowd[0], c.crowd[1], k) + minf(minutes_over() * 6.0, 30.0)
+	var limit := lerpf(c.crowd[0], c.crowd[1], k) * tune("crowd") + minf(minutes_over() * 6.0, 30.0)
 	spawn_t -= delta
 	if spawn_t <= 0.0:
 		# Пока врагов мало, они прибывают вдвое быстрее: сильному герою тоже есть чем заняться.
-		var rate := lerpf(c.rate[0], c.rate[1], k) * (2.0 if enemies.size() < limit * 0.35 else 1.0)
+		var rate := lerpf(c.rate[0], c.rate[1], k) * tune("crowd") * (2.0 if enemies.size() < limit * 0.35 else 1.0)
 		if forever:
 			rate *= 1.0 + 0.1 * t / 60.0
 		spawn_t = 1.0 / rate
@@ -393,7 +553,8 @@ func _step_horde(delta: float) -> void:
 	if far_t <= 0.0:
 		far_t = 0.5
 		for e in enemies:
-			if not e.thrown() and e.position.distance_to(hero.position) > 1050.0:
+			# Вожак никуда не переносится: он отмечен на карте.
+			if not e.elite and not e.thrown() and e.position.distance_to(hero.position) > 1050.0:
 				e.position = spawn_pos()
 				e.last_pos = e.position
 
@@ -406,11 +567,23 @@ func _endless_event() -> void:
 	var n := mini(10 + int(t / 60.0) * 2, 34)
 	_event([t, "ring", kind, n if kind in ["shade", "bones"] else mini(n / 2 + 1, 14)])
 
+## Вожак приходит издалека: до сундука можно дойти по карте самому.
+func _lair() -> Vector2:
+	var best := spawn_pos()
+	for i in 12:
+		var p := Vector2(randf_range(ARENA.position.x, ARENA.end.x), randf_range(ARENA.position.y, ARENA.end.y))
+		var d := p.distance_to(hero.position)
+		if d > 850.0 and d < 1300.0:
+			return clamp_pos(p, 40.0)
+	return best
+
 func _event(ev: Array) -> void:
 	if ev[1] == "elite":
-		var e := spawn(ev[2], spawn_pos())
+		var e := spawn(ev[2], _lair())
 		e.make_elite()
 		text(hero.position + Vector2(0, -150), tr("ELITE"), Color("f2c14e"), 30, 1.6)
+		if Save.trained:
+			tell("elite")
 		Sfx.play("lose", 1.4)
 		return
 	text(hero.position + Vector2(0, -150), tr("SURROUND"), Color("ff6b6b"), 30, 1.6)
@@ -423,6 +596,37 @@ func _event(ev: Array) -> void:
 			ring(p, 30.0, Color("7d5bd0"))
 
 # --- Добыча ---
+
+## Казы лежит по карте. Раненому оно появляется раньше и ближе, на поединке один раз.
+func _step_food(delta: float) -> void:
+	if chapter < 0:
+		return
+	var low := hero.hp < hero.max_hp * Data.FOOD_LOW
+	if boss:
+		if low and duel_food:
+			duel_food = false
+			var spot := bounds.get_center() * 2.0 - hero.position
+			drop("kazy", spot.clamp(bounds.position + Vector2(90, 70), bounds.end - Vector2(90, 70)), 0)
+		return
+	food_t -= delta * (2.0 if low else 1.0)
+	if food_t > 0.0:
+		return
+	food_t = Data.FOOD_STEP * tune("food")
+	var lying := drops.filter(func(d: Dictionary) -> bool: return d.what == "kazy")
+	if lying.size() >= Data.FOOD_MAX:
+		if not low:
+			return
+		# Раненому переносим самое далёкое казы поближе.
+		lying.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.pos.distance_to(hero.position) > q.pos.distance_to(hero.position))
+		drops.erase(lying[0])
+	var at := hero.position
+	for i in 20:
+		at = hero.position + Vector2.from_angle(randf() * TAU) * (randf_range(300, 480) if low else randf_range(500, 1100))
+		if ARENA.grow(-60.0).has_point(at):
+			break
+	drop("kazy", at.clamp(ARENA.position + Vector2(60, 60), ARENA.end - Vector2(60, 60)), 0)
+	if Save.trained and (low or news_t <= 0.0):
+		tell("kazy")
 
 func drop(what: String, pos: Vector2, value: int) -> void:
 	if what == "gold" and drops.size() >= MAX_DROPS:
@@ -451,6 +655,11 @@ func _step_drops(delta: float) -> void:
 	for i in range(drops.size() - 1, -1, -1):
 		var d := drops[i]
 		var dist: float = d.pos.distance_to(hero.position)
+		# Здоровый герой казы не трогает: оно останется на потом.
+		if d.what == "kazy" and hero.hp > hero.max_hp - 5.0:
+			d.pull = false
+			d.v = 120.0
+			continue
 		if not d.pull and dist < reach:
 			d.pull = true
 		if d.pull:
@@ -477,10 +686,16 @@ func _take(d: Dictionary) -> void:
 			hero.hp = minf(hero.max_hp, hero.hp + 30.0)
 			text(hero.position + Vector2(0, -50), "+30", Color("9fd86b"), 20)
 			Sfx.play("drum", 1.8)
+		"kazy":
+			var heal := minf(hero.max_hp * Data.FOOD_HEAL, hero.max_hp - hero.hp)
+			hero.hp += heal
+			text(hero.position + Vector2(0, -50), "+%d" % roundi(heal), Color("9fd86b"), 27, 1.0)
+			ring(hero.position, 70.0, Color("9fd86b"))
+			Sfx.play("drum", 1.6)
 		"chest":
 			finds += 1
 			for other in drops:
-				other.pull = true
+				other.pull = other.pull or other.what != "kazy"
 			ring(hero.position, 220.0, Color("f2c14e"))
 			burst(hero.position, Color("f2c14e"), 24)
 			Sfx.play("combo", 0.8)
@@ -510,7 +725,7 @@ func _reap() -> void:
 				if e.burn_t > 0.0 and gear("flint"):
 					# Кремень: горящий враг после смерти взрывается и поджигает соседей.
 					ring(e.position, 90.0, Color("ff8a3d"))
-					area(e.position, 90.0, 22.0 * mods.dmg, _kindle)
+					area(e.position, 90.0, by_rank("flint", [12.0, 17.0, 22.0]) * mods.dmg, _kindle)
 			burst(e.position, e.color, 8 if enemies.size() > 30 else 16)
 			Sfx.play("die")
 			if hero.target == e:
@@ -535,17 +750,19 @@ func nearest_enemy(p: Vector2, reach: float, skip := {}) -> Enemy:
 	var best_d := reach
 	for e in enemies:
 		var d := e.position.distance_to(p)
-		if not e.dead and d < best_d and not skip.has(e):
+		if not e.dead and not e.gone and d < best_d and not skip.has(e):
 			best = e
 			best_d = d
 	return best
 
 func hit(e: Enemy, amount: float) -> void:
+	if e.gone:
+		return
 	var before := e.hp
 	if e.mark_t > 0.0:
 		amount *= 1.5 + 0.25 * tal("mark_dmg")
 	if e.chill_t > 0.0:
-		amount *= 1.0 + mods.frost + (0.45 if gear("shard") else 0.0)
+		amount *= 1.0 + mods.frost + (by_rank("shard", [0.15, 0.25, 0.35]) if gear("shard") else 0.0)
 	var crit := crit_chance()
 	if crit > 0.0 and randf() < crit:
 		amount *= 2.0
@@ -557,11 +774,18 @@ func hit(e: Enemy, amount: float) -> void:
 	if texts.size() < 45:
 		text(e.position + Vector2(randf_range(-10, 10), -e.radius - 18), str(roundi(before - e.hp)), Color("fff1d0"), 16)
 
+## Доля урона оружия, которая проходит сквозь броню.
+func plate(e: Enemy) -> float:
+	if not e.plated():
+		return 1.0
+	burst(e.position, Color("aaa6bd"), 2)
+	return Enemy.PLATE
+
 func hurt_hero(amount: float) -> void:
 	if hero.dead or hero.dash_t > 0.0:
 		return
 	if gear("cloak") and ward_t <= 0.0:
-		ward_t = 6.0 if "samruk" in bag else 10.0
+		ward_t = by_rank("cloak", [14.0, 11.0, 8.0])
 		text(hero.position + Vector2(0, -50), tr("WARDED"), Color("8fdcff"), 20)
 		ring(hero.position, 60.0, Color("8fdcff"))
 		Sfx.play("frost", 1.4)
@@ -580,7 +804,7 @@ func hurt_hero(amount: float) -> void:
 
 ## Колокол: ударная волна вокруг героя. Доспех Самрука ещё и поджигает.
 func _toll(fire: bool) -> void:
-	bell_t = 5.0
+	bell_t = by_rank("bell", [8.0, 6.5, 5.0])
 	ring(hero.position, 190.0, Color("ffb347"))
 	Sfx.play("drum", 1.2)
 	for e in enemies:
@@ -636,12 +860,8 @@ func score_combo(id: String, pos: Vector2, points: int) -> void:
 	if flow >= 1.0:
 		flow -= 1.0
 		hero.hp = minf(hero.max_hp, hero.hp + mods.heal)
-		for i in 4:
-			hero.cds[i] = maxf(hero.cds[i] - mods.catalyst, 0.0)
-	# Одновременные надписи складываются столбиком.
-	var stack := texts.filter(func(o: Dictionary) -> bool: return o.size == 22 and o.t > 0.5).size()
-	if stack < 8:
-		text(pos + Vector2(0, -46 - 25 * (stack % 4)), tr("C_" + id), Color("ffc94d"), 22, 1.0)
+		hero.hurry(mods.catalyst)
+	_combo_text(id, pos)
 	# В толпе комбо идут одно за другим: замирание не чаще раза в полсекунды.
 	if stop_cd <= 0.0:
 		hitstop = 0.045
@@ -649,6 +869,21 @@ func score_combo(id: String, pos: Vector2, points: int) -> void:
 	shake(5.0)
 	Sfx.play("combo", 1.0 + 0.05 * (combos % 6))
 	combo.emit(id)
+
+## Одинаковые комбо считаются в одной надписи, разных на экране не больше трёх: иначе за ними не видно героя.
+func _combo_text(id: String, pos: Vector2) -> void:
+	var live := texts.filter(func(o: Dictionary) -> bool: return o.has("id"))
+	for o in live:
+		if o.id == id:
+			o.n += 1
+			o.s = "%s x%d" % [tr("C_" + id), o.n]
+			o.t = maxf(o.t, 0.7)
+			return
+	if live.size() >= (2 if id in ["IMPACT", "BORDER"] else 3):
+		return
+	text(pos + Vector2(0, -46 - 25 * live.size()), tr("C_" + id), Color("ffc94d"), 22, 1.0)
+	texts[-1].id = id
+	texts[-1].n = 1
 
 # --- Реакции статусов ---
 
@@ -679,6 +914,10 @@ func chill(e: Enemy) -> void:
 func steam(src: Enemy) -> void:
 	src.burn_t = 0.0
 	src.chill_t = 0.0
+	# Иначе вихрь с огнём взрывал бы врага каждый кадр.
+	if src.steam_t > 0.0:
+		return
+	src.steam_t = 0.8
 	score_combo("STEAM", src.position, 30)
 	var reach: float = 130.0 * mods.steam
 	var storm := "storm" in bag
@@ -712,8 +951,9 @@ func impact(a: Enemy, b: Enemy) -> void:
 	var spread := (a.burn_t > 0.0) != (b.burn_t > 0.0)
 	hit(a, dmg)
 	hit(b, dmg)
-	crack(a, 2)
-	crack(b, 2)
+	for e: Enemy in [a, b]:
+		if not (e is Boss and e.gag()):
+			crack(e, 2)
 	Sfx.play("hit")
 	burst((a.position + b.position) / 2.0, Color("fff1d0"), 8)
 	if not b.hooked:
@@ -804,41 +1044,79 @@ func is_super(id: String) -> bool:
 func gear(id: String) -> bool:
 	return id in bag or Data.recipe_of(id) in bag
 
+## Уровень предмета. Легендарный считается за обе свои половины.
+func rank(id: String) -> int:
+	if id in bag:
+		return int(ranks.get(id, 2 if id in Data.RECIPES else 1))
+	var whole := Data.recipe_of(id)
+	return rank(whole) if whole != "" and whole in bag else 0
+
+func by_rank(id: String, values: Array) -> float:
+	return values[clampi(rank(id), 1, Data.RANK_MAX) - 1]
+
+## Какой уровень своего предмета нужен способности для следующего шага. 0: ничего не мешает.
+func key_need(skill: String) -> int:
+	var need := int(Data.KEY_RANK.get(skill_level(skill) + 1, 0))
+	return need if rank(Data.KEYS[skill]) < need else 0
+
+## Сколько раз сейчас можно взять бонус: первый раз свободно, дальше только с лучшим предметом такого уровня.
+func bonus_cap(id: String) -> int:
+	var best := 0
+	for item in bag:
+		best = maxi(best, rank(item))
+	return mini(int(Data.UPGRADES[id][1]), 1 + best)
+
 func crit_chance() -> float:
-	return mods.crit + (0.25 if "wolf" in bag else 0.15 if "fang" in bag else 0.0)
+	return mods.crit + (by_rank("fang", [0.08, 0.12, 0.16]) if gear("fang") else 0.0)
 
 ## Насколько шире область способностей.
 func wide() -> float:
-	return 1.4 if "crown" in bag else 1.2 if "staff" in bag else 1.0
+	return by_rank("staff", [1.08, 1.14, 1.2]) if gear("staff") else 1.0
 
 ## Урон способностей вместе с родовым камнем.
 func spell() -> float:
-	return mods.dmg * (1.0 + learned * (0.05 if "crown" in bag else 0.03 if "stone" in bag else 0.0))
+	return mods.dmg * (1.0 + learned * (by_rank("stone", [0.01, 0.015, 0.02]) if gear("stone") else 0.0))
 
 ## Соединится ли предмет с тем, что уже в сумке.
 func merges(id: String) -> bool:
 	return id in Data.ITEMS and Data.partner_of(id) in bag
 
+## Встанет ли предмет в сумку, не вытесняя другой.
+func fits(id: String) -> bool:
+	return bag.size() < Data.BAG or id in bag or merges(id)
+
 func take_item(id: String, slot := -1) -> void:
-	if merges(id):
+	if id in bag:
+		ranks[id] = mini(rank(id) + 1, Data.RANK_MAX)
+		text(hero.position + Vector2(0, -90), tr("ITEM_LEVEL") % [tr(id), rank(id)], Color("8fdcff"), 27, 1.8)
+		ring(hero.position, 160.0, Color("8fdcff"))
+	elif merges(id):
 		var made := Data.recipe_of(id)
-		bag[bag.find(Data.partner_of(id))] = made
+		var other := Data.partner_of(id)
+		ranks[made] = mini(rank(other) + 1, Data.RANK_MAX)
+		bag[bag.find(other)] = made
+		ranks.erase(other)
 		text(hero.position + Vector2(0, -90), tr(made), Color("ffb347"), 33, 2.2)
 		ring(hero.position, 260.0, Color("ffb347"))
 		burst(hero.position, Color("ffb347"), 40)
 		Sfx.play("win", 1.2)
 		forged.emit(made)
 	elif slot >= 0 and slot < bag.size():
+		ranks.erase(bag[slot])
 		bag[slot] = id
 	elif bag.size() < Data.BAG:
 		bag.append(id)
 
-## Вторая половина начатой пары попадается втрое чаще.
+## Чаще попадаются вторая половина пары, предметы из сумки и те, что нужны твоим способностям.
 func roll_finds() -> Array[String]:
 	var pool := {}
 	for id: String in Data.ITEMS:
 		if not gear(id):
-			pool[id] = 3.0 if merges(id) else 1.0
+			var wanted := hero.slots.any(func(a: String) -> bool: return a != "" and Data.KEYS[a] == id)
+			pool[id] = (2.0 if merges(id) else 1.0) * (2.5 if wanted else 1.0)
+	for id in bag:
+		if rank(id) < Data.RANK_MAX:
+			pool[id] = 3.5
 	var out: Array[String] = []
 	while out.size() < 3 and not pool.is_empty():
 		var total := 0.0
@@ -859,12 +1137,10 @@ func roll_finds() -> Array[String]:
 func cast_done(slot: int, id: String, dir: Vector2, at: Vector2) -> void:
 	casts += 1
 	if gear("hourglass"):
-		for i in 4:
-			if i != slot:
-				hero.cds[i] = maxf(hero.cds[i] - 0.6, 0.0)
+		hero.hurry(by_rank("hourglass", [0.2, 0.3, 0.4]), slot)
 	if gear("bone"):
-		hero.rush_t = 3.0
-	if gear("mirror") and casts % (2 if "eye" in bag else 4) == 0:
+		hero.rush_t = by_rank("bone", [1.5, 2.2, 3.0])
+	if gear("mirror") and casts % int(by_rank("mirror", [6, 5, 4])) == 0:
 		text(hero.position + Vector2(0, -62), tr("MIRRORED"), Color("c9b8ff"), 20)
 		after(0.35, func() -> void: cast_ability(id, dir, at))
 
@@ -880,13 +1156,13 @@ func _step_later(delta: float) -> void:
 		o.act.call()
 
 ## Удар по кругу. Каждого задетого передаём в act, если он нужен.
-func area(pos: Vector2, r: float, dmg: float, act := Callable()) -> int:
+func area(pos: Vector2, r: float, dmg: float, act := Callable(), arms := false) -> int:
 	var n := 0
 	for e in enemies:
 		if not e.dead and e.position.distance_to(pos) < r + e.radius:
 			n += 1
 			if dmg > 0.0:
-				hit(e, dmg)
+				hit(e, dmg * (plate(e) if arms else 1.0))
 			if act.is_valid():
 				act.call(e)
 	return n
@@ -903,14 +1179,14 @@ func cast_ability(id: String, dir: Vector2, at: Vector2) -> bool:
 	var point := clamp_pos(hero.position + (at - hero.position).limit_length(reach), 0.0)
 	match id:
 		"hook":
-			dmg *= up("hook_dmg", 0.6)
+			dmg *= up("hook_dmg", 0.4)
 			var angles: Array[float] = [0.0]
 			for i in tal("hook_many"):
 				angles.append(0.24 if i == 0 else -0.24)
 			if is_super(id):
 				angles.clear()
-				for i in 12:
-					angles.append(TAU * i / 12.0)
+				for i in 8:
+					angles.append(TAU * i / 8.0)
 			for turn in angles:
 				hooks.append({"pos": hero.position, "dir": dir.rotated(turn), "left": reach * mods.hook * wide(), "back": false, "e": null, "dmg": dmg})
 		"wall":
@@ -927,12 +1203,14 @@ func cast_ability(id: String, dir: Vector2, at: Vector2) -> bool:
 		"push":
 			_push(dir, reach, dmg)
 			if is_super(id):
-				after(0.4, _push.bind(dir, reach, dmg))
+				after(0.4, _push.bind(dir, reach, dmg * 0.5))
 		"frost":
-			var r := 115.0 * up("frost_area", 0.3) * wide() * (1.3 if is_super(id) else 1.0)
-			dmg *= up("frost_dmg", 0.6)
+			var r := 115.0 * up("frost_area", 0.3) * wide() * (1.2 if is_super(id) else 1.0)
+			dmg *= up("frost_dmg", 0.4)
 			if is_super(id):
-				fields.add_blizzard(point, r, dmg * 0.45)
+				fields.add_blizzard(point, r, dmg * 0.4)
+			else:
+				fields.add_patch(point, r)
 			ring(point, r, Color("7cc7ff"))
 			burst(point, Color("bfe6ff"), 26)
 			for e in enemies.duplicate():
@@ -945,7 +1223,7 @@ func cast_ability(id: String, dir: Vector2, at: Vector2) -> bool:
 			var e := nearest_enemy(at, 170.0)
 			if e == null or e.position.distance_to(hero.position) > reach + e.radius:
 				return false
-			dmg *= up("chain_dmg", 0.4)
+			dmg *= up("chain_dmg", 0.3)
 			var other: Enemy = nearest_enemy(at, 330.0, {e: true}) if tal("chain_fork") > 0 else null
 			_chain(e, dmg)
 			if other and not other.dead:
@@ -953,31 +1231,31 @@ func cast_ability(id: String, dir: Vector2, at: Vector2) -> bool:
 		"dash":
 			hero.start_dash(dir)
 		"tornado":
-			dmg *= up("tornado_dmg", 0.6)
+			dmg *= up("tornado_dmg", 0.4)
 			for turn: float in [-0.35, 0.35] if tal("tornado_twin") > 0 else [0.0]:
 				fields.add_tornado(hero.position, dir.rotated(turn), dmg, up("tornado_time", 0.4), is_super(id), wide())
 		"rain":
-			fields.add_rain(point, dmg * up("rain_dmg", 0.5), up("rain_area", 0.25) * wide() * (1.7 if is_super(id) else 1.0), up("rain_time", 0.4), is_super(id))
+			fields.add_rain(point, dmg * up("rain_dmg", 0.35), up("rain_area", 0.25) * wide() * (1.4 if is_super(id) else 1.0), up("rain_time", 0.4), is_super(id))
 		"idol":
-			dmg *= up("idol_dmg", 0.6)
+			dmg *= up("idol_dmg", 0.4)
 			var spots: Array[Vector2] = [point]
 			for i in tal("idol_more"):
 				spots.append(point + dir.orthogonal() * (74.0 if i == 0 else -74.0))
 			if is_super(id):
 				spots.clear()
-				for i in 7:
-					spots.append(point + dir.rotated(TAU * i / 7.0) * 150.0)
+				for i in 5:
+					spots.append(point + dir.rotated(TAU * i / 5.0) * 130.0)
 			for s in spots:
 				fields.add_idol(s, dmg, up("idol_time", 0.6), is_super(id))
 				burst(s, Color("8a8ca3"), 10)
 			shake(4.0)
 		"drum":
 			reach *= up("drum_area", 0.25) * wide()
-			dmg *= up("drum_dmg", 0.5)
+			dmg *= up("drum_dmg", 0.35)
 			_drum(reach, dmg)
 			if is_super(id):
-				after(0.5, _drum.bind(reach * 1.15, dmg))
-				after(1.0, _drum.bind(reach * 1.3, dmg))
+				after(0.5, _drum.bind(reach * 1.1, dmg * 0.6))
+				after(1.0, _drum.bind(reach * 1.2, dmg * 0.6))
 		"swap":
 			var e := nearest_enemy(at, 170.0)
 			if e == null or e.position.distance_to(hero.position) > reach + e.radius:
@@ -988,14 +1266,14 @@ func cast_ability(id: String, dir: Vector2, at: Vector2) -> bool:
 				crack(e, 1)
 				bolts.append({"a": hero.position, "b": e.position, "t": 0.22})
 			else:
-				_swap(e, dmg * up("swap_dmg", 0.6))
+				_swap(e, dmg * up("swap_dmg", 0.4))
 		"mark":
 			var e := nearest_enemy(at, 170.0)
 			if e == null or e.position.distance_to(hero.position) > reach + e.radius:
 				return false
 			hit(e, dmg)
 			crack(e, 1)
-			var left := 13 if is_super(id) else tal("mark_more")
+			var left := 7 if is_super(id) else tal("mark_more")
 			var tagged := {e: true}
 			while e:
 				e.mark_t = 6.0
@@ -1014,8 +1292,10 @@ func add_wall(a: Vector2, b: Vector2, life := 5.0) -> void:
 func _push(dir: Vector2, reach: float, dmg: float) -> void:
 	var full := is_super("push")
 	reach *= wide() * up("push_wide", 0.2) * (1.25 if full else 1.0)
-	dmg *= up("push_dmg", 0.6)
+	dmg *= up("push_dmg", 0.4)
 	var half := PI if full else 0.75 * up("push_wide", 0.35)
+	fields.gust(dir, reach, half)
+	deflect(reach, Vector2.ZERO if full else dir, half)
 	for e in enemies:
 		var to := e.position - hero.position
 		if not e.dead and to.length() < reach + e.radius and (absf(dir.angle_to(to)) <= half or to.length() < 50.0):
@@ -1035,6 +1315,9 @@ func _drum(reach: float, dmg: float) -> void:
 	ring(hero.position, reach, Color("e58a5a"))
 	shake(6.0)
 	var lit: Array[Enemy] = []
+	var iced: Array[Enemy] = []
+	fields.resound(reach, dmg)
+	deflect(reach)
 	for e in enemies:
 		if not e.dead and e.position.distance_to(hero.position) < reach + e.radius:
 			hit(e, dmg)
@@ -1044,8 +1327,18 @@ func _drum(reach: float, dmg: float) -> void:
 			healed += 0.6 * tal("drum_heal")
 			if e.burn_t > 0.0:
 				lit.append(e)
+			elif e.chill_t > 0.0:
+				iced.append(e)
 	hero.hp = minf(hero.max_hp, hero.hp + minf(healed, 9.0))
 	Sfx.play("drum")
+	for src in iced:
+		# Лёд лопается от гула и режет соседей.
+		src.chill_t = 0.0
+		score_combo("SHARDS", src.position, 20)
+		ring(src.position, 95.0, Color("7cc7ff"))
+		burst(src.position, Color("bfe6ff"), 14)
+		crack(src, 1)
+		area(src.position, 95.0, 20.0 * mods.dmg)
 	for src in lit:
 		src.burn_t = 0.0
 		score_combo("DETONATE", src.position, 20)
@@ -1054,7 +1347,7 @@ func _drum(reach: float, dmg: float) -> void:
 		crack(src, 1)
 		for e in enemies:
 			if not e.dead and e.position.distance_to(src.position) < 95.0 + e.radius:
-				hit(e, 26.0 * mods.dmg)
+				hit(e, 20.0 * mods.dmg)
 
 func _swap(e: Enemy, dmg: float) -> void:
 	var here := hero.position
@@ -1084,7 +1377,7 @@ func _swap(e: Enemy, dmg: float) -> void:
 		for p: Vector2 in [here, hero.position]:
 			ring(p, 210.0, Color("f08fd0"))
 			burst(p, Color("f08fd0"), 20)
-			area(p, 210.0, dmg * 1.3, daze.bind(1.0))
+			area(p, 170.0, dmg, daze.bind(0.8))
 		shake(7.0)
 		Sfx.play("boom")
 
@@ -1105,11 +1398,20 @@ func _chain(first: Enemy, dmg: float, jumps := 4 + 2 * tal("chain_jump"), storm 
 			e.stun_t = maxf(e.stun_t, 0.8)
 			score_combo("CONDUCT", e.position, 15)
 			crack(e, 1)
+		if e.mark_t > 0.0:
+			# Метка притягивает грозу: столб молнии и ещё два прыжка.
+			jumps += 2
+			bolts.append({"a": from + Vector2(0, -420), "b": from, "t": 0.22})
+			ring(from, 90.0, Color("ff6b6b"))
+			score_combo("STORMHUNT", from, 20)
+			area(from, 90.0, dmg * 0.6)
+			e.mark_t = 0.0
+		fields.lightning(from, dmg)
 		if storm:
 			# С неба бьёт столб грома по всем рядом.
 			bolts.append({"a": from + Vector2(0, -420), "b": from, "t": 0.22})
 			ring(from, 85.0, Color("c9a2ff"))
-			area(from, 85.0, dmg * 0.5, daze.bind(0.5))
+			area(from, 85.0, dmg * 0.3, daze.bind(0.4))
 		e = nearest_enemy(from, 230.0, seen)
 
 func dash_contact() -> void:
@@ -1117,11 +1419,19 @@ func dash_contact() -> void:
 	for e in enemies:
 		if not e.dead and not hero.dash_hits.has(e) and e.position.distance_to(hero.position) < e.radius + hero.radius + 10.0:
 			hero.dash_hits.append(e)
-			hit(e, Data.ABILITIES.dash.dmg * spell() * up("dash_dmg", 0.6))
+			hit(e, Data.ABILITIES.dash.dmg * spell() * up("dash_dmg", 0.4))
 			crack(e, 1)
 			if hero.dash_fire:
 				ignite(e)
-	if hero.dash_fire:
+			elif hero.dash_ice:
+				chill(e)
+	if hero.dash_fire or hero.dash_ice:
+		return
+	if fields.near_ice(hero.position, hero.radius):
+		hero.dash_ice = true
+		score_combo("ICEDASH", hero.position, 10)
+		for e in hero.dash_hits:
+			chill(e)
 		return
 	for w in walls:
 		if dist_to_wall(w, hero.position) < 26.0 + hero.radius:
@@ -1133,13 +1443,17 @@ func dash_contact() -> void:
 
 ## Супер-рывок оставляет за собой огненный след и удар в конце.
 func dash_done(from: Vector2) -> void:
+	if hero.dash_ice:
+		# Ледяной барс тянет холод за собой.
+		fields.add_patch(hero.position, 120.0)
+		area(hero.position, 120.0, 0.0, chill)
 	if not is_super("dash"):
 		return
 	add_wall(from, hero.position, 3.5)
 	ring(hero.position, 150.0, Color("ffb347"))
 	shake(6.0)
 	Sfx.play("boom")
-	area(hero.position, 150.0, 40.0 * spell() * up("dash_dmg", 0.6), func(e: Enemy) -> void:
+	area(hero.position, 150.0, 30.0 * spell() * up("dash_dmg", 0.4), func(e: Enemy) -> void:
 		ignite(e)
 		e.launch(hero.position.direction_to(e.position) * 650.0 * mods.push))
 
@@ -1224,15 +1538,114 @@ func _step_collisions() -> void:
 				b.position = clamp_pos(b.position - fix, b.radius)
 
 func add_shot(pos: Vector2, vel: Vector2, dmg: float, friendly: bool, fire := false) -> void:
-	shots.append({"pos": pos, "vel": vel, "dmg": dmg, "ours": friendly, "fire": fire, "pierce": mods.pierce if friendly else 0, "seen": [], "t": 0.62 if friendly else 2.5})
+	shots.append({"pos": pos, "vel": vel, "dmg": dmg, "ours": friendly, "fire": fire, "ice": false, "kind": "arrow", "from": pos, "pierce": mods.pierce if friendly else 0, "seen": [], "t": 0.62 if friendly else 2.5})
 	Sfx.play("shot", 1.0 if friendly else 0.7)
+
+## Снаряд героя. Каждый вид летит по-своему, дальше за ним следит _step_shots.
+func throw(kind: String, dir: Vector2, dmg: float, fire: bool, at: Vector2) -> void:
+	var speed: float = {"arrow": 760.0, "knives": 720.0, "staff": 430.0, "pot": 560.0, "wave": 620.0}[kind]
+	var arm: Dictionary = Data.WEAPONS[hero.weapon]
+	add_shot(hero.position + dir * 14.0, dir * speed, dmg, true, fire)
+	var s: Dictionary = shots.back()
+	s.kind = kind
+	s.from = hero.position
+	match kind:
+		"arrow":
+			s.far = true
+			s.t = 0.5
+		"knives":
+			s.pierce = 999
+			s.dmg *= hero.grown()
+			s.t = arm.reach * hero.grown() / speed
+		"staff":
+			s.pierce += 1
+			s.t = 1.5
+		"pot":
+			s.t = clampf(hero.position.distance_to(at), 40.0, arm.reach) / speed
+			s.life = s.t
+		"wave":
+			s.pierce = 999
+			s.t = 0.36
+
+## Удар ближнего боя по дуге. Рядом со стеной огня или наледью оружие берёт их силу.
+func swing(dir: Vector2, reach: float, half: float, dmg: float, heavy: bool, fire: bool) -> void:
+	for w in walls:
+		fire = fire or dist_to_wall(w, hero.position) < 60.0
+	var ice := not fire and fields.near_ice(hero.position, 0.0)
+	var c := Color("ff8a3d") if fire else Color("8fdcff") if ice else Color("ffe3a6") if hero.weapon == "mace" else Color("bfe9ff")
+	slashes.append({"dir": dir, "r": reach, "half": half, "side": hero.swing_side, "t": 0.18, "c": c})
+	if hero.weapon == "mace":
+		deflect(reach, dir, half)
+	Sfx.play("dash" if hero.weapon == "claws" else "hit", 1.5 if hero.weapon == "claws" else 0.8)
+	for e in enemies:
+		var to := e.position - hero.position
+		if e.dead or to.length() > reach + e.radius or absf(dir.angle_to(to)) > half and to.length() > hero.radius + e.radius + 6.0:
+			continue
+		if hero.weapon == "claws" and e.blocks(to):
+			hit(e, dmg * 0.1)
+			burst(e.position - to.normalized() * e.radius, Color("f2c14e"), 3)
+			continue
+		if heavy:
+			e.launch(to.normalized() * 640.0 * mods.push)
+		elif hero.weapon == "mace":
+			# Лёгкий толчок: враг отступает, но не летит и никого не сбивает.
+			e.drop_shield()
+			if not e.thrown() and not e is Boss:
+				e.push_vel = to.normalized() * 150.0
+		hit(e, plate(e) * dmg * (1.3 if heavy else 1.0))
+		if fire:
+			ignite(e)
+		elif ice:
+			chill(e)
+	if heavy:
+		shake(3.0)
+
+## Полёт особых снарядов: дух сворачивает к врагу, кинжал возвращается, горшок взрывается в конце пути.
+func _guide(s: Dictionary, delta: float) -> bool:
+	if not s.ours:
+		if s.has("seek") and s.seek > 0.0:
+			s.seek -= delta
+			s.vel = Vector2.from_angle(rotate_toward(s.vel.angle(), s.pos.angle_to_point(hero.position), 1.5 * delta)) * s.vel.length()
+		return s.t <= 0.0 or not bounds.has_point(s.pos)
+	match s.kind:
+		"staff":
+			var skip := {}
+			for e: Enemy in s.seen:
+				skip[e] = true
+			var e := nearest_enemy(s.pos, 300.0, skip)
+			if e:
+				var want: float = s.pos.direction_to(e.position).angle()
+				s.vel = Vector2.from_angle(rotate_toward(s.vel.angle(), want, 9.0 * delta)) * s.vel.length()
+			if randf() < 0.4:
+				particle(s.pos, Vector2(0, -20), Color("9a5fe0"), 0.35)
+		"knives":
+			if s.t <= 0.0 and not s.has("back"):
+				s.back = 1.2
+				s.seen.clear()
+			if s.has("back"):
+				s.back -= delta
+				s.vel = s.pos.direction_to(hero.position) * 820.0
+				return s.back <= 0.0 or s.pos.distance_to(hero.position) < 26.0
+			if not bounds.has_point(s.pos):
+				s.t = 0.0
+			return false
+		"pot":
+			if s.t <= 0.0 or not bounds.has_point(s.pos):
+				var r: float = Data.WEAPONS.pot.blast * hero.grown()
+				ring(s.pos, r, Color("ff8a3d"))
+				burst(s.pos, Color("ff8a3d") if s.fire else Color("c98a2b"), 12)
+				Sfx.play("boom", 1.5)
+				area(s.pos, r, s.dmg, ignite if s.fire else chill if s.ice else Callable(), true)
+				return true
+			return false
+	return s.t <= 0.0 or not bounds.has_point(s.pos)
 
 func _step_shots(delta: float) -> void:
 	for i in range(shots.size() - 1, -1, -1):
 		var s := shots[i]
 		s.pos += s.vel * delta
 		s.t -= delta
-		var gone: bool = s.t <= 0.0 or not bounds.has_point(s.pos)
+		var gone := _guide(s, delta)
 		if s.ours:
 			if not s.fire:
 				for w in walls:
@@ -1242,18 +1655,22 @@ func _step_shots(delta: float) -> void:
 						s.dmg *= 1.5
 						s.t += 0.25
 						break
+				if not s.fire and not s.ice and fields.near_ice(s.pos, 0.0):
+					s.ice = true
 			elif randf() < 0.7:
 				particle(s.pos, Vector2(0, -30), Color("ff9a3d"), 0.3)
-			for e in enemies:
+			for e: Enemy in ([] if s.kind == "pot" else enemies):
 				if not gone and not e.dead and e not in s.seen and e.position.distance_to(s.pos) < e.radius + 7.0:
 					if e.blocks(s.vel):
 						hit(e, s.dmg * 0.1)
 						burst(s.pos, Color("f2c14e"), 4)
 						gone = true
 						continue
-					hit(e, s.dmg)
+					hit(e, plate(e) * s.dmg * (1.0 + 0.7 * minf(s.from.distance_to(s.pos) / Data.WEAPONS.bow.reach, 1.0) if s.has("far") else 1.0))
 					if s.fire:
 						ignite(e)
+					elif s.ice:
+						chill(e)
 					if s.pierce > 0:
 						s.pierce -= 1
 						s.seen.append(e)
@@ -1267,26 +1684,40 @@ func _step_shots(delta: float) -> void:
 
 # --- Награды ---
 
+## Пока есть свободное место, каждый новый уровень предлагает способность.
+func slot_open() -> bool:
+	return "" in hero.slots
+
 func roll_draft() -> Array[String]:
 	var abilities: Array[String] = []
-	for a: String in Data.ABILITIES:
+	for a: String in kit:
 		if a not in hero.slots:
 			abilities.append(a)
 	abilities.shuffle()
-	# Пока есть пустой слот, предлагаем только способности: так комбо открываются раньше.
-	if "" in hero.slots:
+	# Есть свободное место: выбираем способность. Новичку всегда предлагаем стену, на ней держится обучение.
+	if slot_open():
+		if not Save.trained and "wall" in abilities:
+			abilities.erase("wall")
+			abilities.push_front("wall")
 		return abilities.slice(0, 3)
 	# Одна карточка всегда растит способность, вторая усиливает героя, третья как повезёт.
 	var out: Array[String] = []
 	var dice := randf()
-	for want: String in ["talent", "upgrade", "ability" if dice < 0.35 else "talent" if dice < 0.75 else "upgrade"]:
+	for want: String in ["talent", "upgrade", "ability" if dice < 0.2 else "talent" if dice < 0.75 else "upgrade"]:
 		var id := ""
 		if want == "talent":
 			id = _roll_talent(out)
 		if want == "upgrade" or want == "talent" and id == "":
 			id = _roll_upgrade(out)
-		if id == "":
-			id = abilities.filter(func(a: String) -> bool: return a not in out)[0]
+		if want == "ability":
+			for a in abilities:
+				if a not in out:
+					id = a
+			if id == "":
+				id = _roll_upgrade(out)
+		for spare: String in Data.FILLERS:
+			if id == "" and spare not in out:
+				id = spare
 		out.append(id)
 	return out
 
@@ -1296,7 +1727,7 @@ func _roll_talent(skip: Array[String]) -> String:
 	var total := 0.0
 	for id: String in Data.TALENTS:
 		var skill: String = Data.TALENTS[id][0]
-		if id in skip or skill not in hero.slots or is_super(skill) or tal(id) >= int(Data.TALENTS[id][1]):
+		if id in skip or skill not in hero.slots or is_super(skill) or tal(id) >= int(Data.TALENTS[id][1]) or key_need(skill) > 0:
 			continue
 		pool[id] = float(skill_level(skill))
 		total += pool[id]
@@ -1312,7 +1743,7 @@ func _roll_upgrade(skip: Array[String]) -> String:
 	var total := 0.0
 	for id: String in Data.UPGRADES:
 		var u: Array = Data.UPGRADES[id]
-		if id in skip or int(owned.get(id, 0)) >= u[1] or not _useful(id):
+		if id in skip or int(owned.get(id, 0)) >= bonus_cap(id) or not _useful(id):
 			continue
 		pool[id] = Data.RARITY_WEIGHT[u[0]]
 		total += pool[id]
@@ -1336,9 +1767,11 @@ func _useful(id: String) -> bool:
 func apply_hero(id: String) -> void:
 	var h: Dictionary = Data.HEROES[id]
 	hero.skin = Hero.SKINS[id]
+	hero.weapon = h.weapon
 	hero.max_hp += h.hp
 	hero.hp = hero.max_hp
-	hero.slots.assign(h.start + [""])
+	hero.slots.assign(h.start + ["", "", ""])
+	kit = h.pool
 	for key: String in h.mods:
 		if mods[key] is float and mods[key] == 1.0:
 			mods[key] *= h.mods[key]
@@ -1359,15 +1792,18 @@ func apply_camp(camp: Dictionary) -> void:
 
 ## Набор для тренировки: столько наград, сколько герой обычно собирает к боссу этой главы.
 func practice_kit(n: int) -> void:
+	n = mini(n, 6)   # дальше набор не растёт, иначе тренировка легче самой главы
 	level = 18 + 5 * n
+	while hero.slots.count("") > 1:
+		take_reward(kit.filter(func(a: String) -> bool: return a not in hero.slots).pick_random())
+	for i in 1 + n:
+		take_item(roll_finds()[0])
 	for id: String in Data.PRACTICE_KIT:
 		if id not in hero.slots:
 			take_reward(id)
 	for i in 5 + 5 * n:
 		var id := _roll_talent([]) if i % 2 == 0 else ""
 		take_reward(id if id != "" else _roll_upgrade([]))
-	for i in 1 + n:
-		take_item(roll_finds()[0])
 
 func take_reward(id: String, slot := -1) -> void:
 	if Data.ABILITIES.has(id):
@@ -1389,11 +1825,23 @@ func take_reward(id: String, slot := -1) -> void:
 			burst(hero.position, Data.ABILITIES[skill].color, 40)
 			Sfx.play("win", 1.2)
 			mastered.emit(skill)
+		elif key_need(skill) > 0:
+			tell("key", [tr(skill), tr(Data.KEYS[skill])])
+		return
+	if id in Data.FILLERS:
+		match id:
+			"feast": hero.hp = minf(hero.max_hp, hero.hp + hero.max_hp * 0.4)
+			"drill":
+				mods.dmg += 0.03
+				mods.atk += 0.03
+			"sinew":
+				hero.max_hp += 8.0
+				hero.hp += 8.0
 		return
 	owned[id] = int(owned.get(id, 0)) + 1
 	match id:
-		"power": mods.dmg += 0.2
-		"haste": mods.cd *= 0.85
+		"power": mods.dmg += 0.15
+		"haste": mods.cd *= 0.9
 		"vigor":
 			hero.max_hp += 30.0
 			hero.hp += 30.0
@@ -1414,7 +1862,7 @@ func take_reward(id: String, slot := -1) -> void:
 		"pierce": mods.pierce += 1
 		"twin": mods.twin = 1
 		"steam_heart": mods.steam += 0.35
-		"echo": mods.echo += 0.2
+		"echo": mods.echo += 0.15
 		"catalyst": mods.catalyst += 0.25
 		"phoenix": mods.revive += 1
 		"magnet": mods.magnet += 0.45
@@ -1440,6 +1888,7 @@ func text(pos: Vector2, s: String, c: Color, size: int, life := 0.7) -> void:
 	texts.append({"pos": pos, "s": s, "c": c, "size": size, "t": life})
 
 func step_fx(delta: float) -> void:
+	say_t = maxf(say_t - delta, 0.0)
 	time += delta
 	dark = move_toward(dark, dark_to, delta * 0.8)
 	shake_amt = move_toward(shake_amt, 0.0, delta * 28.0)
@@ -1452,16 +1901,20 @@ func step_fx(delta: float) -> void:
 		p.vel *= 0.93
 	for o in texts:
 		o.t -= delta
-		o.pos.y -= 38.0 * delta
+		o.pos.y -= (12.0 if o.has("id") else 38.0) * delta
 	for b in bolts:
 		b.t -= delta
-	for r in rings:
+	for r in rings + slashes:
 		r.t -= delta
 	var alive := func(d: Dictionary) -> bool: return d.t > 0.0
 	particles = particles.filter(alive)
 	texts = texts.filter(alive)
 	bolts = bolts.filter(alive)
 	rings = rings.filter(alive)
+	slashes = slashes.filter(alive)
+	for b in beams:
+		b.t -= delta
+	beams = beams.filter(alive)
 
 ## Левый верхний угол камеры. На поединке она стоит, весь круг виден сразу.
 func _cam_goal() -> Vector2:
@@ -1484,7 +1937,7 @@ func _draw_drops() -> void:
 	for d in drops:
 		if not seen_by_cam(d.pos, 20.0):
 			continue
-		var tex: Texture2D = CHEST if d.what == "chest" else KUMIS if d.what == "kumis" else GOLD[0 if d.value < 2 else 1 if d.value < 8 else 2]
+		var tex: Texture2D = CHEST if d.what == "chest" else KUMIS if d.what == "kumis" else KAZY if d.what == "kazy" else GOLD[0 if d.value < 2 else 1 if d.value < 8 else 2]
 		var s := tex.get_size() * 2.0
 		var hop := 2.0 if sin(time * 4.0 + d.pos.x) > 0.4 else 0.0
 		draw_texture_rect(tex, Rect2(((d.pos - s / 2.0) / 2.0).round() * 2.0 - Vector2(0, hop), s), false)
@@ -1518,8 +1971,14 @@ func _draw() -> void:
 	for p in pools:
 		var a: float = clampf(p.t, 0.0, 1.0)
 		for k: float in [1.0, 0.8, 0.55]:
-			draw_circle(p.pos, p.r * k * (0.97 + 0.03 * sin(time * 4.0 + k * 9.0)), Color(0.2, 0.06, 0.42, 0.42 * a))
-		draw_arc(p.pos, p.r, 0, TAU, 48, Color(0.65, 0.4, 1, 0.75 * a), 3.0)
+			draw_circle(p.pos, p.r * k * (0.97 + 0.03 * sin(time * 4.0 + k * 9.0)), Color(p.get("c", Color(0.2, 0.06, 0.42)), 0.42 * a))
+		draw_arc(p.pos, p.r, 0, TAU, 48, Color(p.get("edge", Color(0.65, 0.4, 1)), 0.75 * a), 3.0)
+		if p.has("iron"):
+			for i in 7:
+				var at: Vector2 = ((p.pos + Vector2.from_angle(i * 2.4) * p.r * (0.25 + 0.6 * (i % 3) / 2.0)) / 2.0).round() * 2.0
+				var up := 22.0 * a
+				draw_colored_polygon(PackedVector2Array([at + Vector2(-6, 0), at + Vector2(6, 0), at + Vector2(0, -up - 2)]), Color("0e0a16"))
+				draw_colored_polygon(PackedVector2Array([at + Vector2(-4, 0), at + Vector2(4, 0), at + Vector2(0, -up)]), Color("aaa6bd") if i % 2 else Color("6d6a85"))
 	_draw_duel()
 	_draw_strikes()
 	fields.draw_ground(self)
@@ -1566,6 +2025,9 @@ func _draw_glow() -> void:
 	for at in Floor.TORCHES:
 		_light(at, 180.0 + 6.0 * sin(time * 9.0 + at.x), Color(1, 0.45, 0.18, 0.3 * (1.0 - 0.85 * dark)))
 	fields.draw_glow(_light)
+	for d in drops:
+		if d.what == "kazy":
+			_light(d.pos, 70.0, Color(0.45, 0.85, 0.35, 0.3))
 	if boss:
 		_light(boss.position, 130.0, Color(Color(0.45, 0.25, 0.9) if boss.shield > 0 else Color(1, 0.75, 0.3), 0.4 * boss.veil))
 	for w in walls:
@@ -1588,12 +2050,49 @@ func _draw_glow() -> void:
 	for r in rings:
 		_light(r.pos, r.r * 1.4, Color(r.c, r.t * 1.1))
 
+func _spin(tex: Texture2D, at: Vector2, a: float, c: Color) -> void:
+	fx.draw_set_transform((at / 2.0).round() * 2.0, snappedf(a, PI / 4.0), Vector2(2, 2))
+	fx.draw_texture(tex, -tex.get_size() / 2.0, c)
+	fx.draw_set_transform(Vector2.ZERO)
+
+## Серп: след клинка, толстый в середине и острый к краям.
+func _crescent(at: Vector2, dir: Vector2, r: float, half: float, c: Color) -> void:
+	var out := PackedVector2Array()
+	var back := PackedVector2Array()
+	var from := dir.angle()
+	for i in 13:
+		var k := i / 6.0 - 1.0
+		var d := Vector2.from_angle(from + half * k)
+		out.append(at + d * r)
+		back.append(at + d * r * (0.62 + 0.36 * absf(k)))
+	back.reverse()
+	fx.draw_colored_polygon(out + back, c)
+
 func _draw_fx() -> void:
+	for s in slashes:
+		var k: float = 1.0 - s.t / 0.18
+		var half: float = s.half * (0.35 + 0.65 * k)
+		var mid: Vector2 = s.dir.rotated((k - 1.0) * s.half * 0.65 * s.side) if s.half < PI else s.dir
+		_crescent(hero.position + Vector2(0, 2), mid, s.r, minf(half, 3.1), Color(s.c, 0.85 * (1.0 - k * k)))
 	for s in strikes:
 		var s2 := BOULDER.get_size() * 2.0
 		var up: float = s.t * 900.0
-		if up < 620.0:
+		if s.has("venom"):
+			if up < 420.0:
+				for i in 3:
+					var r := 14.0 - i * 4.0
+					fx.draw_rect(Rect2(((s.pos - Vector2(0, up + i * 14.0)) / 2.0).round() * 2.0 - Vector2(r, r) / 2.0, Vector2(r, r)), Color("9fd86b") if i else Color("4f9a4a"))
+		elif s.has("iron"):
+			continue
+		elif s.has("ember"):
+			_spin(Hero.WEAPON.pot, s.pos - Vector2(0, up * 0.6), time * 9.0, Color(1, 0.8, 0.5))
+		elif up < 620.0:
 			fx.draw_texture_rect(BOULDER, Rect2(((s.pos - s2 / 2.0 - Vector2(0, up)) / 2.0).round() * 2.0, s2), false)
+	for o in rolls:
+		var side := 1.0 if o.vel.x >= 0.0 else -1.0
+		fx.draw_set_transform((o.pos / 2.0).round() * 2.0, snappedf(side * o.t * -9.0, PI / 4.0), Vector2(3, 3))
+		fx.draw_texture(BOULDER, -BOULDER.get_size() / 2.0, Color(1.25, 0.95, 0.8))
+		fx.draw_set_transform(Vector2.ZERO)
 	fields.draw_air(fx)
 	for h in hooks:
 		var span: Vector2 = h.pos - hero.position
@@ -1610,7 +2109,28 @@ func _draw_fx() -> void:
 		var d: Vector2 = s.vel.normalized()
 		for i in 3:
 			fx.draw_line(s.pos - d * (26.0 + i * 9.0), s.pos - d * (35.0 + i * 9.0), Color(c, 0.6 - i * 0.18), 6.0 - i * 2.0)
-		draw_arrow(fx, s.pos + d * 8.0, d, Color(1, 0.8, 0.5) if s.fire else (Color.WHITE if s.ours else Color(1.0, 0.65, 1.3)))
+		var tone := Color(1, 0.8, 0.5) if s.fire else Color(0.6, 0.9, 1.5) if s.ice else Color.WHITE
+		if s.kind == "knives":
+			_spin(Hero.WEAPON.knives, s.pos, time * 26.0, tone)
+			continue
+		if s.kind == "pot":
+			var k: float = 1.0 - s.t / s.life
+			_spin(Hero.WEAPON.pot, s.pos - Vector2(0, sin(k * PI) * 46.0), time * 9.0, tone)
+			continue
+		if s.kind == "staff":
+			for i in 3:
+				var o := maxf(8.0 - i * 2.0, 4.0)
+				fx.draw_rect(Rect2(((s.pos - d * i * 9.0 + Vector2(0, sin(time * 14.0 + i) * 3.0)) / 2.0).round() * 2.0 - Vector2(o, o), Vector2(o, o) * 2.0), [Color("d3b0ff"), Color("9a5fe0"), Color("5b2f8f")][i])
+			fx.draw_rect(Rect2((s.pos / 2.0).round() * 2.0 - Vector2(2, 2), Vector2(4, 4)), Color("fff0a8") if not s.fire else Color("ff8a3d"))
+			continue
+		if s.kind == "wave":
+			_crescent(s.pos - d * 26.0, d, 34.0, 1.0, Color(tone if s.fire or s.ice else Color("bfe9ff"), minf(s.t * 6.0, 1.0)))
+			continue
+		draw_arrow(fx, s.pos + d * 8.0, d, Color(1, 0.8, 0.5) if s.fire else Color(0.6, 0.9, 1.5) if s.ice else (Color.WHITE if s.ours else Color(1.0, 0.65, 1.3)))
+	for b in beams:
+		var k: float = b.t / 0.28
+		for layer: Array in [[52.0, Color("e0523f"), 0.35], [30.0, Color("f2c14e"), 0.7], [12.0, Color("fff0a8"), 1.0]]:
+			fx.draw_line(b.a, b.b, Color(layer[1], layer[2] * k), layer[0] * (0.4 + 0.6 * k))
 	for b in bolts:
 		var pts := PackedVector2Array()
 		for i in 9:

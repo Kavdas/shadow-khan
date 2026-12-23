@@ -15,6 +15,7 @@ var burn_t := 0.0
 var chill_t := 0.0
 var stun_t := 0.0
 var mark_t := 0.0
+var steam_t := 0.0   # до следующего парового взрыва
 var flash := 0.0
 var facing := Vector2.RIGHT
 var clock := 0.0
@@ -43,6 +44,7 @@ func step_status(delta: float) -> void:
 	chill_t = maxf(chill_t - delta, 0.0)
 	stun_t = maxf(stun_t - delta, 0.0)
 	mark_t = maxf(mark_t - delta, 0.0)
+	steam_t = maxf(steam_t - delta, 0.0)
 	if burn_t > 0.0:
 		burn_t = maxf(burn_t - delta, 0.0)
 		hp -= world.burn_dps() * delta
