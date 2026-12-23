@@ -50,8 +50,10 @@ func _ready() -> void:
 	Save.fullscreen = false
 	Save.lang = args[1]
 	Save.scheme = "mouse"
+	Save.volume = 0.0
 	Save.auto_attack = true
 	Save.best = 0
+	Save.best_times = {}
 	Save.apply()
 	m = load("res://main.tscn").instantiate()
 	get_window().unfocusable = true
@@ -61,10 +63,22 @@ func _ready() -> void:
 	m.set_process_unhandled_input(false)
 	await wait(0.5)
 	await snap("1_menu")
-	Save.cleared = 2
+	Save.cleared = 5
+	Save.done = {0: "hard", 1: "hard", 2: "normal", 3: "normal", 4: "normal"}
+	Save.difficulty = "hard"
 	m.show_chapters()
 	await wait(0.3)
 	await snap("8_chapters")
+	Save.difficulty = "normal"
+	# Кадр сюжета: текст допечатывается сразу.
+	Save.seen.erase("in_0")
+	m._enter(0)
+	await wait(0.8)
+	m.story.next()
+	await wait(0.3)
+	await snap("20_story")
+	m.story.ended.emit()
+	await wait(0.5)
 	Save.gold = 940
 	Save.heroes = ["mergen", "aisulu", "batyr"] as Array[String]
 	Save.hero = "batyr"
@@ -76,7 +90,7 @@ func _ready() -> void:
 	Save.hero = "mergen"
 	# Крюк через огонь и волна ветра.
 	var w := scene([["raider", 760, 330], ["imp", 800, 420], ["archer", 940, 250], ["wolf", 700, 240], ["brute", 960, 400]], Vector2(330, 340))
-	w.take_reward("tornado")
+	w.hero.slots.assign(["hook", "wall", "push", "tornado"])
 	w.score = 640
 	await film(0.3, false)
 	w.hero.cast(1, O + Vector2(540, 340))
@@ -106,35 +120,47 @@ func _ready() -> void:
 	await horde(2, 0.85, "6_foes", 0.0)
 	await mighty("otshy", 0, ["tornado", "wall", "rain", "hook"], "12_super")
 	await mighty("baksy", 1, ["chain", "frost", "drum", "push"], "13_storm")
-	# Боссы: у каждого показан его главный приём.
-	for n in 3:
-		Save.hero = ["aisulu", "batyr", "baksy"][n]
-		m.start_run(n)
-		m.hud.lesson = 4
-		w = m.world
-		w.practice_kit(n)
-		w.take_reward("frost" if n < 2 else "tornado")
-		w.score = 1840 + 900 * n
-		w.enter_boss(Data.CHAPTERS[n].boss)
-		var b := w.boss
-		b.rest = 99.0
-		await wait(2.0)
-		var c := w.bounds.get_center()
-		b.position = c + Vector2(130, -30)
-		w.hero.position = c + Vector2(-210, 30)
-		w.hero.stop()
-		b.hp = b.max_hp * 0.72
-		b.shield = 2
-		b.facing = Vector2.LEFT
-		b._begin(["rush", "rocks", "fan"][n])
-		if n != 1:
-			w.hero.cast(1, c + Vector2(-30, 0))
-		# В GIF попадает только хан: иначе она не влезает в 3 МБ или идёт рывками.
-		await film([0.6, 1.2, 1.1][n], n == 2)
-		await snap(["9_wolf", "9_warden", "5_khan"][n])
-		b.rest = 99.0
-		await film(0.2, n == 2)
+	# Боссы: у каждого показан его главный приём. [имя кадра, приём, герой, секунд до снимка]
+	for d: Array in [["9_wolf", "rush", "aisulu", 0.6], ["9_warden", "rocks", "batyr", 1.2], ["5_khan", "fan", "baksy", 1.1],
+			["14_aidahar", "breath", "barys", 1.5], ["15_albasty", "wail", "mergen", 1.0], ["16_dev", "boulder", "otshy", 1.3],
+			["17_iron", "pound", "aisulu", 0.9], ["18_shadow", "volley", "mergen", 0.8], ["19_kempir", "rays", "baksy", 1.0]]:
+		await duel(BOSS_SHOTS.find(d[0]), d[0], d[1], d[2], d[3])
 	get_tree().quit()
+
+const BOSS_SHOTS := ["9_wolf", "9_warden", "5_khan", "14_aidahar", "15_albasty", "16_dev", "17_iron", "18_shadow", "19_kempir"]
+
+func duel(k: int, id: String, act: String, who: String, sec: float) -> void:
+	# В GIF попадают только змей и Кемпир: иначе она не влезает в 3 МБ или идёт рывками.
+	var keep := id in ["14_aidahar", "19_kempir"]
+	Save.hero = who
+	m.start_run(k)
+	m.hud.lesson = 4
+	var w: World = m.world
+	w.practice_kit(k)
+	w.take_reward(w.kit.filter(func(a: String) -> bool: return a not in w.hero.slots)[0])
+	w.score = 1840 + 900 * k
+	w.enter_boss(Data.CHAPTERS[k].boss)
+	var b := w.boss
+	b.rest = 99.0
+	await wait(2.0)
+	var c := w.bounds.get_center()
+	b.position = c + Vector2(130, -30)
+	w.hero.position = c + Vector2(-210, 30)
+	w.hero.stop()
+	w.hero.hp = w.hero.max_hp * 0.8
+	b.hp = b.max_hp * 0.72
+	b.shield = 2
+	b.facing = Vector2.LEFT
+	if k == 8:
+		for i in 9:
+			w.spawn(["moth", "raider", "moth"][i % 3], c + Vector2(-20 + 45 * (i % 3), -150 + 38 * i)).stun_t = 0.5
+	b._begin(act)
+	if "wall" in w.hero.slots:
+		w.hero.cast(w.hero.slots.find("wall"), c + Vector2(-30, 0))
+	await film(sec, keep)
+	await snap(id)
+	b.rest = 99.0
+	await film(0.5 if k == 8 else 0.2, keep)
 
 ## Все четыре способности уже супер, вокруг плотная толпа.
 func mighty(who: String, n: int, ids: Array, id: String) -> void:

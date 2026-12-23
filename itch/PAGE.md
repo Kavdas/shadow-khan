@@ -23,7 +23,7 @@
 | Tags | `roguelite`, `survivor-like`, `pixel-art`, `top-down`, `boss-battle`, `singleplayer`, `fantasy`, `2d` (бери варианты, которые подсказывает сайт) |
 | AI disclosure | Yes. Отметить графику, музыку и звук, текст и код |
 | Cover image | `itch/cover_en.png` |
-| Screenshots | `itch/gameplay.gif` первым, затем `en_12_super.png`, `en_10_heroes.png`, `en_13_storm.png`, `en_9_warden.png`, `en_11_chest.png`, `en_5_khan.png`, `en_9_wolf.png`, `en_4_rewards.png`, `en_6_foes.png`, `en_8_chapters.png` |
+| Screenshots | `itch/gameplay.gif` первым, затем `en_12_super.png`, `en_19_kempir.png`, `en_10_heroes.png`, `en_14_aidahar.png`, `en_20_story.png`, `en_13_storm.png`, `en_16_dev.png`, `en_8_chapters.png`, `en_6_foes.png`, `en_11_chest.png`. Загружать по 5–6 штук: порядок после загрузки перемешивается, его нужно выставить стрелками |
 | Community | Comments: здесь игроки оставят отзывы |
 | Visibility | сначала Draft |
 
@@ -31,7 +31,7 @@
 4. Дай ссылку 5–10 знакомым. Черновик виден только тебе, поэтому для них выбери Restricted с паролем или сразу Public.
 5. Когда всё в порядке, переключи на Public.
 
-## История для описания (выложить вместе с версией 0.12)
+## История для описания
 
 > One day the sun did not rise. Night covered the steppe, and a horde of shadows came with it, led by a horned Khan. The last warriors and shamans light their fires and go out to meet him. But there is a man beneath the Khan's crown, and the real enemy waits deeper, under the earth.
 >
