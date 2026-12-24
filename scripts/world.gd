@@ -143,6 +143,7 @@ var mods := {"dmg": 1.0, "cd": 1.0, "speed": 1.0, "hook": 1.0, "burn": 1.0, "wal
 var owned := {}
 var fields := Fields.new(self)
 var spirits := Spirits.new(self)
+var snares := Snares.new(self)
 var places := Places.new(self)
 var scenery := Scenery.new(self)
 var shards := Shards.new()
@@ -358,6 +359,7 @@ func enter_boss(kind: String) -> void:
 	later.clear()
 	fields.clear()
 	spirits.clear()
+	snares.clear()
 	walls.clear()
 	hooks.clear()
 	places.leave()
@@ -593,6 +595,7 @@ func step(delta: float) -> void:
 	_step_later(delta)
 	fields.step(delta)
 	spirits.step(delta)
+	snares.step(delta)
 	cause = "clash"
 	for e in enemies.duplicate():
 		actor = e.kind
@@ -682,7 +685,8 @@ func _pick_kind() -> String:
 	if forever and chapter >= Data.ACT_SIZE:
 		# На землях нижнего мира к толпе присоединяются его жители.
 		mix.merge({"viper": 1.2, "mirage": 1.2, "claw": 0.8} if chapter < 2 * Data.ACT_SIZE else {"ironclad": 1.2, "moth": 4.0, "claw": 1.0})
-	for shooter: Array in [["archer", Data.ARCHER_MAX], ["viper", Data.VIPER_MAX], ["ironclad", Data.IRON_MAX], ["magpie", Data.MAGPIE_MAX], ["claw", Data.CLAW_MAX]]:
+	for shooter: Array in [["archer", Data.ARCHER_MAX], ["viper", Data.VIPER_MAX], ["ironclad", Data.IRON_MAX], ["magpie", Data.MAGPIE_MAX], ["claw", Data.CLAW_MAX],
+			["horseman", Data.HORSEMAN_MAX], ["banner", Data.BANNER_MAX]]:
 		if mix.has(shooter[0]) and enemies.filter(func(e: Enemy) -> bool: return e.kind == shooter[0] and not e.dead).size() >= shooter[1]:
 			mix.erase(shooter[0])
 	var total := 0.0
@@ -983,6 +987,8 @@ func hit(e: Enemy, amount: float) -> void:
 		amount *= 1.5 + 0.25 * tal("mark_dmg")
 	if e.chill_t > 0.0:
 		amount *= 1.0 + mods.frost + (by_rank("shard", [0.15, 0.25, 0.35]) if gear("shard") else 0.0)
+	if e.stun_t > 0.0 and gear("lasso"):
+		amount *= 1.0 + by_rank("lasso", [0.15, 0.22, 0.3])
 	var crit := crit_chance()
 	if crit > 0.0 and randf() < crit:
 		amount *= 2.0
@@ -1026,6 +1032,13 @@ func plate(e: Enemy) -> float:
 
 func hurt_hero(amount: float) -> void:
 	if hero.dead or hero.dash_t > 0.0:
+		return
+	if gear("scarf") and randf() < by_rank("scarf", [0.1, 0.14, 0.18]):
+		text(hero.position + Vector2(0, -50), tr("DODGED"), Color("5fd6b8"), 20)
+		if "steppe" in bag:
+			# Дух степи: промахнувшийся враг и все рядом с ним глохнут.
+			ring(hero.position, 140.0, Color("5fd6b8"))
+			area(hero.position, 140.0, 0.0, daze.bind(1.0))
 		return
 	if gear("cloak") and ward_t <= 0.0:
 		ward_t = by_rank("cloak", [14.0, 11.0, 8.0])
@@ -1497,6 +1510,19 @@ func _cast(id: String, dir: Vector2, at: Vector2) -> bool:
 			spirits.call_wolves(5 if is_super(id) else 2 + tal("call_more"), dmg * up("call_dmg", 0.35), up("call_time", 0.5), is_super(id))
 		"ward":
 			spirits.raise_shield((20.0 + 0.5 * level) * up("ward_power", 0.4), dmg * up("ward_dmg", 0.5), reach * up("ward_area", 0.35) * wide(), Spirits.SHIELD_SEC, is_super(id))
+		"trap":
+			dmg *= up("trap_dmg", 0.4)
+			var spots: Array[Vector2] = [point]
+			for i in tal("trap_more"):
+				spots.append(point + dir.orthogonal() * (84.0 if i == 0 else -84.0))
+			if is_super(id):
+				spots.clear()
+				for i in 5:
+					spots.append(point + dir.rotated(TAU * i / 5.0) * 96.0)
+			for s in spots:
+				snares.set_trap(s, dmg, up("trap_area", 0.35) * wide(), 2 if is_super(id) else 1)
+		"sand":
+			snares.raise_storm(dmg * up("sand_dmg", 0.4), reach * up("sand_area", 0.2) * wide() * (1.25 if is_super(id) else 1.0), Snares.STORM_SEC * up("sand_time", 0.4), is_super(id))
 		"tornado":
 			dmg *= up("tornado_dmg", 0.4)
 			for turn: float in [-0.35, 0.35] if tal("tornado_twin") > 0 else [0.0]:
@@ -1677,6 +1703,7 @@ func _chain(first: Enemy, dmg: float, jumps := 4 + 2 * tal("chain_jump"), storm 
 			e.mark_t = 0.0
 		fields.lightning(from, dmg)
 		spirits.lightning(from)
+		snares.lightning(from, dmg)
 		if storm:
 			# С неба бьёт столб грома по всем рядом.
 			bolts.append({"a": from + Vector2(0, -420), "b": from, "t": 0.22})
@@ -1847,15 +1874,19 @@ func swing(dir: Vector2, reach: float, half: float, dmg: float, heavy: bool, fir
 		fire = fire or dist_to_wall(w, hero.position) < 60.0
 	var ice := not fire and fields.near_ice(hero.position, 0.0)
 	var c := Color("ff8a3d") if fire else Color("8fdcff") if ice else Color("ffe3a6") if hero.weapon == "mace" else Color("bfe9ff")
-	slashes.append({"dir": dir, "r": reach, "half": half, "side": hero.swing_side, "t": 0.18, "c": c})
+	slashes.append({"dir": dir, "r": reach, "half": half, "side": hero.swing_side, "t": 0.18, "c": c, "thrust": hero.weapon == "lance"})
 	if hero.weapon == "mace":
 		deflect(reach, dir, half)
 	Sfx.play("w_" + hero.weapon)
 	for e in enemies:
 		var to := e.position - hero.position
-		if e.dead or to.length() > reach + e.radius or absf(dir.angle_to(to)) > half and to.length() > hero.radius + e.radius + 6.0:
+		if e.dead or to.length() > reach + e.radius:
 			continue
-		if hero.weapon == "claws" and e.blocks(to):
+		# Копьё бьёт узкой полосой, остальное оружие дугой. Прижавшихся вплотную достаёт любое.
+		var aside := absf(to.cross(dir)) > half + e.radius or to.dot(dir) < 0.0 if hero.weapon == "lance" else absf(dir.angle_to(to)) > half
+		if aside and to.length() > hero.radius + e.radius + 6.0:
+			continue
+		if hero.weapon in ["claws", "lance"] and not heavy and e.blocks(to):
 			hit(e, dmg * 0.1)
 			burst(e.position - to.normalized() * e.radius, Color("f2c14e"), 3)
 			continue
@@ -2277,6 +2308,7 @@ func _draw() -> void:
 	_draw_duel()
 	fields.draw_ground(self)
 	spirits.draw_ground(self)
+	snares.draw_ground(self)
 	places.draw_ground(self)
 	if ascent:
 		ascent.draw(self)
@@ -2324,6 +2356,7 @@ func _draw_glow() -> void:
 		_light(at, 180.0 + 6.0 * sin(time * 9.0 + at.x), Color(1, 0.45, 0.18, 0.3 * (1.0 - 0.85 * dark)))
 	fields.draw_glow(_light)
 	spirits.draw_glow(_light)
+	snares.draw_glow(_light)
 	places.draw_glow(_light)
 	if ascent:
 		ascent.draw_glow(_light)
@@ -2374,6 +2407,12 @@ func _draw_fx() -> void:
 	shards.draw(fx)
 	for s in slashes:
 		var k: float = 1.0 - s.t / 0.18
+		if s.thrust:
+			# Выпад: острый клин вдоль копья, гаснет от древка к острию.
+			var o: Vector2 = s.dir.orthogonal() * 11.0 * (1.0 - k)
+			var from: Vector2 = hero.position + s.dir * s.r * (0.25 + 0.4 * k)
+			fx.draw_colored_polygon(PackedVector2Array([from, from.lerp(hero.position + s.dir * s.r, 0.7) + o, hero.position + s.dir * (s.r + 8.0), from.lerp(hero.position + s.dir * s.r, 0.7) - o]), Color(s.c, 0.85 * (1.0 - k * k)))
+			continue
 		var half: float = s.half * (0.35 + 0.65 * k)
 		var mid: Vector2 = s.dir.rotated((k - 1.0) * s.half * 0.65 * s.side) if s.half < PI else s.dir
 		_crescent(hero.position + Vector2(0, 2), mid, s.r, minf(half, 3.1), Color(s.c, 0.85 * (1.0 - k * k)))
@@ -2398,6 +2437,7 @@ func _draw_fx() -> void:
 		fx.draw_set_transform(Vector2.ZERO)
 	fields.draw_air(fx)
 	spirits.draw_air(fx)
+	snares.draw_air(fx)
 	for h in hooks:
 		var span: Vector2 = h.pos - hero.position
 		var links := int(span.length() / 10.0)

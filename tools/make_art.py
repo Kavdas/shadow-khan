@@ -313,6 +313,54 @@ class Pen:
                     l = 1 - (x - x0) / max(1, x1 - x0) + (bay(x, y) - 0.5) * 0.25
                     s.dot(x, y, tones[max(0, min(len(tones) - 1, int(l * len(tones))))])
 
+# ---------- Всадники: конь в галопе и седок ----------
+GALLOP = [((-3, 1), (0, 0), (1, 0), (4, 1)), ((-1, 0), (3, 2), (-2, 2), (2, 0)), ((2, 1), (4, 0), (-4, 0), (-1, 1)), ((0, 2), (-3, 0), (3, 0), (0, 2))]
+def horse(p, i, t, mane, gold, y=0):
+    """Конь смотрит вправо. t: три тона от тёмного к светлому. Ноги: две задние и две передние, сдвиг копыта и подъём."""
+    b = y + [0, -1, 0, 1][i]
+    p.poly([(7, 21 + b), (2, 22 + b + i % 2), (0, 28 + b), (2, 31 + b), (4, 27 + b), (8, 25 + b)], mane)
+    for n, (x, (dx, up)) in enumerate(zip((9, 13, 22, 26), GALLOP[i])):
+        c = t[0] if n in (1, 2) else t[1]; k = (x + dx / 2, 30 + y + (b - y) / 2); p.line([(x, 26 + b), k, (x + dx, 35 + y - up)], c, 2); p.dot(x + dx, 35 + y - up, "k"); p.dot(x + dx - 1, 35 + y - up, "k")
+    p.shade([(7, 21 + b), (13, 19 + b), (22, 19 + b), (27, 20 + b), (28, 25 + b), (24, 28 + b), (12, 28 + b), (7, 26 + b)], t, 30, 6)
+    p.shade([(22, 20 + b), (26, 12 + b), (30, 10 + b), (32, 13 + b), (30, 19 + b), (28, 25 + b)], t, 34, 21)
+    p.poly([(28, 11 + b), (33, 12 + b), (37, 16 + b), (36, 19 + b), (33, 18 + b), (29, 16 + b)], t[2]); p.line([(33, 18 + b), (36, 19 + b)], t[0]); p.line([(29, 10 + b), (30, 7 + b)], t[1], 2)
+    p.line([(22, 19 + b), (24, 13 + b), (28, 9 + b)], mane, 2); p.dot(32, 13 + b, "k")
+    p.line([(31, 17 + b), (32, 12 + b)], gold); p.line([(31, 17 + b), (22, 18 + b)], gold); p.line([(9, 24 + b), (12, 21 + b)], gold); p.line([(26, 25 + b), (24, 21 + b)], gold)
+    return b
+def tomiris(i):
+    p = Pen(38, 42); b = horse(p, i, "uvw", "u", "b", 5); f = [0, 1, 2, 1][i]
+    p.poly([(15, 11 + b), (9, 13 + b), (3, 15 + b - f), (1, 19 + b - f), (6, 19 + b), (10, 21 + b), (16, 19 + b)], "f"); p.line([(14, 11 + b), (8, 13 + b), (3, 15 + b - f)], "g"); p.line([(2, 19 + b - f), (6, 19 + b), (10, 21 + b)], "e")
+    p.poly([(12, 19 + b), (24, 19 + b), (23, 23 + b), (13, 23 + b)], "f"); p.line([(13, 23 + b), (23, 23 + b)], "c")
+    p.shade([(14, 11 + b), (22, 11 + b), (23, 20 + b), (14, 20 + b)], "abcc", 25, 13)
+    for yy in (13, 16, 18): p.line([(15 + yy % 2, yy + b), (22, yy + b)], "a"); p.dot(16, yy + b, "d")
+    p.line([(19, 19 + b), (21, 23 + b), (20, 27 + b)], "y", 3); p.line([(19, 27 + b), (22, 27 + b)], "x")
+    p.ball(19, 8 + b, 3.6, 3.4, "qrrr"); p.dot(18, 8 + b, "k"); p.dot(21, 8 + b, "k"); p.line([(15, 8 + b), (14, 12 + b), (12, 16 + b)], "x", 2); p.dot(12, 16 + b, "c")
+    p.poly([(14, 6 + b), (15, 2 + b), (18, -4 + b), (20, -4 + b), (22, 2 + b), (24, 6 + b)], "f"); p.line([(15, 3 + b), (18, -4 + b)], "g", 1); p.line([(14, 6 + b), (24, 6 + b)], "c", 1); p.dot(19, 3 + b, "c"); p.dot(19, 1 + b, "d"); p.dot(19, -1 + b, "c"); p.line([(17, 4 + b), (21, 4 + b)], "b"); p.dot(19, -5 + b, "d")
+    p.line([(22, 13 + b), (25, 16 + b)], "c", 2); p.dot(26, 17 + b, "r")
+    return outline(p.im)
+sheet([tomiris(i) for i in range(4)], "hero_tomiris")
+def horseman(i):
+    p = Pen(38, 37); b = horse(p, i, "56C", "m", "n")
+    p.poly([(16, 11 + b), (8, 14 + b), (4, 18 + b + i % 2), (9, 19 + b), (14, 21 + b), (18, 20 + b)], "l"); p.line([(15, 11 + b), (8, 14 + b), (4, 18 + b + i % 2)], "m")
+    p.shade([(14, 11 + b), (22, 11 + b), (23, 21 + b), (13, 21 + b)], "5667", 25, 13); p.line([(14, 16 + b), (22, 16 + b)], "a"); p.line([(19, 20 + b), (21, 24 + b), (20, 28 + b)], "5", 3)
+    p.ball(19, 8 + b, 3.6, 3.6, "5566"); p.dot(18, 8 + b, "g"); p.dot(21, 8 + b, "g"); p.shade([(14, 7 + b), (16, 3 + b), (19, 1 + b), (22, 3 + b), (24, 7 + b)], "6uv", 25, 14); p.line([(19, 1 + b), (19, -2 + b)], "g", 1)
+    p.dot(31, 13 + b, "g"); p.dot(32, 13 + b, "g")
+    return outline(p.im)
+sheet([horseman(i) for i in range(4)], "horseman")
+def banner(i):
+    """Знаменосец: шлем, кожаный доспех и высокое знамя хана."""
+    p = Pen(34, 48); b = [6, 7, 6, 7][i]; s = [0, 2, 0, -2][i]; w = [0, 1, 2, 1][i]
+    for x, o in ((12, s), (19, -s)): p.shade([(x, 38), (x + 4, 38), (x + 4 + o, 46 - max(0, o)), (x + o, 46 - max(0, o))], "5xy", x + 5, x - 1); p.line([(x + o, 46 - max(0, o)), (x + 4 + o, 46 - max(0, o))], "5", 2)
+    p.shade([(11, 20 + b), (22, 20 + b), (24, 33 + b), (10, 33 + b)], "56uu", 26, 9); p.line([(11, 27 + b), (23, 27 + b)], "b", 2); p.line([(16, 20 + b), (17, 33 + b)], "5"); p.line([(12, 23 + b), (22, 23 + b)], "v")
+    for x in (12, 15, 19, 22): p.dot(x, 31 + b, "c")
+    p.ball(17, 15 + b, 4.4, 4.2, "qqrr"); p.poly([(12, 14 + b), (13, 11 + b), (17, 9 + b), (21, 11 + b), (22, 14 + b)], "u"); p.line([(13, 11 + b), (17, 9 + b)], "w"); p.line([(12, 14 + b), (22, 14 + b)], "b"); p.dot(16, 16 + b, "k"); p.dot(19, 16 + b, "k"); p.line([(15, 19 + b), (19, 19 + b)], "x", 2)
+    p.line([(26, 1), (26, 46)], "x", 2); p.line([(26, 1), (26, 46)], "z")
+    p.poly([(26, 2), (14, 1 + w), (4, 3 - w), (0, 1 + w), (3, 6), (0, 12 - w), (6, 11 + w), (15, 13 - w), (26, 12)], "f"); p.line([(26, 2), (14, 1 + w), (4, 3 - w), (0, 1 + w)], "g"); p.line([(0, 12 - w), (6, 11 + w), (15, 13 - w), (26, 12)], "e")
+    p.ball(14, 7, 3, 3, "bccd"); p.dot(14, 7, "f"); p.line([(8, 5), (8, 9)], "c"); p.line([(20, 5), (20, 9)], "c"); p.ball(26, 1, 2, 1.6, "cd")
+    p.line([(22, 22 + b), (25, 24 + b)], "u", 3); p.dot(25, 24 + b, "r"); p.dot(26, 24 + b, "r")
+    return outline(p.im)
+sheet([banner(i) for i in range(4)], "banner")
+
 def brute(step):
     p = Pen(46, 44); b = [0, 1, 0, 1][step]; sw = [0, 3, 0, -3][step]
     for sx, off in ((15, sw), (27, -sw)):
@@ -642,7 +690,7 @@ def shadow(src, name):
                 if not o.getpixel((x, y))[3] and any(0 <= x + a < o.width and 0 <= y + b < o.height and o.getpixel((x + a, y + b))[3] for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))): rim.putpixel((x, y), PAL["o"])
         ims.append(rim)
     sheet(ims, name)
-for src, name in (("hero", "bow"), ("hero_aisulu", "knives"), ("hero_baksy", "staff"), ("hero_batyr", "mace"), ("hero_otshy", "pot"), ("hero_barys", "claws"), ("hero_kobyz", "kobyz")): shadow(src, "shadow_" + name)
+for src, name in (("hero", "bow"), ("hero_aisulu", "knives"), ("hero_baksy", "staff"), ("hero_batyr", "mace"), ("hero_otshy", "pot"), ("hero_barys", "claws"), ("hero_kobyz", "kobyz"), ("hero_tomiris", "lance")): shadow(src, "shadow_" + name)
 
 def kempir(step, kneel=0, heads=7):
     p = Pen(100, 86); b = [0, 1, 0, -1][step] + kneel; w = [0, 1, 0, -1][step]
@@ -727,6 +775,22 @@ save(outline(ascii_img(["...g.d...", "..gdgcg..", "...fcf...", "..bcccb..", ".yr
 save(outline(ascii_img([".....vvww..", "...vww...w.", "abvv.......", "zzb........", "zzbvvwwww..", "yzc......ww", "yyb........", "yybuvvww...", "abuu....ww.", "...uuv.....", ".....uvvw.."])), "w_claws")
 
 save(outline(ascii_img(["...........vv....w.", "..........vccv..wvw", "zyzzzzzzzzaccazvwu.", "yyvvvvvvvvvccvvvwuu", "zyzzzzzzzzaccazvwu.", "..........vccv..wvw", "...........vv....w."])), "w_kobyz")
+
+save(outline(ascii_img(["...................g......vv....", "..................ggg.....vvvw..", "zyzzzbzzzzzzzzzzbzzzcczzzcwwwwww", "yyyyybyyyyyyyyyybyyyccyyycvvvvuu", "..................fff.....uuuv..", "...................f......uu...."])), "w_lance")
+
+# Капкан: раскрытый и захлопнутый.
+def trap(shut):
+    p = Pen(26, 16); p.d.ellipse([1, 6, 24, 15], fill=PAL["x"], outline=PAL["u"])
+    if shut:
+        p.poly([(3, 11), (6, 3), (12, 0), (19, 3), (22, 11), (12, 14)], "u"); p.line([(3, 11), (6, 3), (12, 0), (19, 3), (22, 11)], "w"); p.line([(12, 1), (12, 13)], "k")
+        for y in (3, 6, 9): p.line([(9, y), (12, y + 1), (15, y)], "w")
+        p.line([(3, 11), (12, 14), (22, 11)], "b")
+    else:
+        p.d.ellipse([4, 8, 21, 13], fill=PAL["5"], outline=PAL["b"]); p.ball(12.5, 10.5, 3, 1.6, "fgc")
+        for x, y in ((2, 9), (6, 6), (11, 5), (16, 5), (20, 7), (23, 10)): p.poly([(x - 1, y), (x + 1, y), (x, y - 5)], "v"); p.dot(x, y - 5, "w")
+        for x in (5, 10, 15, 20): p.poly([(x - 1, 15), (x + 1, 15), (x, 11)], "w")
+    return outline(p.im)
+t = new(56, 18); t.paste(trap(False), (0, 0)); t.paste(trap(True), (28, 0)); save(t, "trap")
 
 # ---------- Призванные духи: один ряд, без кадров вспышки ----------
 def ghostly(im, tones):
@@ -886,6 +950,21 @@ def drawn_icons():
     p.dot(5, 11, "w"); o["spur"] = p.im
     p = Pen(24, 24); p.line([(5, 0), (5, 23)], "z", 2); p.line([(4, 0), (4, 23)], "r"); p.shade([(7, 2), (22, 3), (18, 8), (22, 13), (7, 14)], "efgg", 24, 5); p.line([(7, 2), (22, 3)], "c"); p.line([(7, 14), (22, 13)], "c"); p.ball(12, 8, 3.5, 3.5, "bcdd"); p.dot(12, 8, "f"); p.ball(5, 1, 2, 2, "cd"); p.line([(7, 16), (12, 19)], "f"); p.line([(7, 18), (10, 22)], "f"); o["clan"] = p.im
     p = Pen(24, 24); p.poly([(7, 23), (8, 14), (11, 8), (16, 3), (18, 0), (19, 4), (22, 9), (23, 13), (20, 15), (16, 12), (15, 17), (18, 23)], "v"); p.poly([(11, 8), (16, 3), (18, 4), (15, 9), (12, 16), (12, 23), (7, 23), (8, 14)], "w"); p.dot(18, 8, "k"); p.dot(22, 12, "k"); p.line([(16, 2), (9, 7), (6, 14), (5, 21)], "c", 2); p.poly([(8, 13), (0, 7), (1, 13), (0, 16), (3, 18), (8, 19)], "2"); p.line([(0, 7), (8, 13)], "w"); p.line([(1, 13), (8, 16)], "1"); o["tulpar"] = p.im
+    p = Pen(24, 24); p.d.ellipse([1, 9, 22, 21], fill=PAL["x"], outline=PAL["u"]); p.d.ellipse([4, 12, 19, 19], fill=PAL["5"], outline=PAL["b"]); p.ball(11.5, 15.5, 4, 2.4, "fggc")
+    for x, y in ((2, 13), (6, 10), (11, 9), (16, 10), (21, 13)): p.poly([(x - 2, y), (x + 2, y), (x, y - 8)], "v"); p.line([(x - 1, y - 1), (x, y - 8)], "w")
+    for x in (4, 9, 14, 19): p.poly([(x - 2, 22), (x + 2, 22), (x, 15)], "w"); p.line([(x + 1, 21), (x, 15)], "u")
+    o["trap"] = p.im
+    p = Pen(24, 24)
+    for y, x0, x1, c in ((3, 5, 21, "z"), (6, 1, 18, "b"), (9, 6, 23, "c"), (12, 2, 20, "r"), (15, 6, 22, "c"), (18, 3, 17, "b"), (21, 8, 19, "z")): p.d.arc([x0, y - 3, x1, y + 3], 10, 200, fill=PAL[c], width=2)
+    for x, y in ((2, 3), (21, 5), (12, 2), (3, 15), (21, 19), (6, 21), (13, 11), (17, 13)): p.dot(x, y, "d")
+    p.ball(12, 12, 3, 3, "abcd"); o["sand"] = p.im
+    p = Pen(24, 24); p.d.ellipse([2, 1, 20, 14], outline=PAL["z"], width=3); p.d.arc([2, 1, 20, 14], 160, 320, fill=PAL["r"], width=1); p.line([(16, 12), (19, 17), (14, 20), (6, 19), (3, 23)], "z", 3); p.line([(16, 12), (19, 17), (14, 20), (6, 19), (3, 23)], "r"); p.ball(16, 12, 2.6, 2.6, "bccd"); o["lasso"] = p.im
+    p = Pen(24, 24); p.poly([(3, 6), (9, 2), (17, 3), (21, 8), (18, 13), (9, 14), (4, 11)], "i"); p.poly([(6, 7), (10, 5), (16, 6), (18, 8), (15, 10), (9, 11)], "h"); p.line([(3, 6), (9, 2), (17, 3), (21, 8)], "j", 2); p.poly([(5, 11), (11, 13), (9, 23), (6, 20), (2, 22)], "i"); p.poly([(12, 13), (18, 12), (22, 21), (18, 19), (15, 23)], "h"); p.line([(5, 11), (3, 21)], "j"); p.line([(13, 14), (15, 22)], "i")
+    for x, y in ((8, 16), (6, 19), (16, 16), (18, 18), (12, 4)): p.dot(x, y, "c")
+    o["scarf"] = p.im
+    p = Pen(24, 24); p.d.ellipse([1, 1, 22, 22], fill=PAL["h"], outline=PAL["b"]); p.ball(12, 9, 5, 5, "bccd"); p.poly([(2, 15), (8, 12), (14, 15), (21, 13), (20, 18), (12, 22), (4, 19)], "8"); p.poly([(2, 17), (9, 15), (15, 18), (21, 16), (18, 20), (12, 22), (5, 20)], "9")
+    for q in ((12, 1), (4, 4), (20, 4), (2, 9), (22, 9)): p.line([(12, 9), q], "d")
+    p.ball(12, 9, 3.4, 3.4, "cddw"); p.line([(7, 19), (9, 16)], "0"); p.line([(14, 20), (16, 17)], "0"); o["steppe"] = p.im
     return o
 def icons():
     raw = Image.open(f"{ROOT}/tools/icons_raw.png").convert("RGBA"); ids = open(f"{ROOT}/tools/icons.txt").read().split(); mine = drawn_icons()
@@ -894,8 +973,8 @@ def icons():
         "eye": "mnow", "storm": "1gcd", "tengri": "12dw", "samruk": "fgcd", "wolf": "efgw", "crown": "abcd"}
     # Порядок как в scripts/icons.gd: способности, награды, предметы, легендарные.
     order = list(ids)
-    for n, before in (("call", "power"), ("ward", "power"), ("horn", "eye"), ("buckler", "eye"), ("flask", "eye"), ("spur", "eye")): order.insert(order.index(before), n)
-    order += ["clan", "tulpar"]; out = new(26 * len(order), 26)
+    for n, before in (("call", "power"), ("ward", "power"), ("horn", "eye"), ("buckler", "eye"), ("flask", "eye"), ("spur", "eye"), ("trap", "power"), ("sand", "power"), ("lasso", "eye"), ("scarf", "eye")): order.insert(order.index(before), n)
+    order += ["clan", "tulpar", "steppe"]; out = new(26 * len(order), 26)
     for n in mine: out.paste(outline(mine[n]), (order.index(n) * 26, 0))
     for i, n in enumerate(ids):
         im = raw.crop((i * 24, 0, i * 24 + 24, 24)); r = new(24, 24); mean = [0, 0, 0]; k = 0
@@ -1412,7 +1491,8 @@ sheet([claw(i) for i in range(4)], "claw")
 LOOKS = {"mergen": [{"h": "B", "i": "1", "j": "2"}, {"h": "a", "i": "b", "j": "c", "c": "w"}], "aisulu": [{"e": "h", "f": "i", "g": "j"}, {"e": "l", "f": "m", "g": "o"}],
     "baksy": [{"m": "8", "n": "9", "o": "0"}, {"m": "e", "n": "f", "o": "r"}], "batyr": [{"u": "a", "v": "b", "w": "c", "b": "v", "c": "w"}, {"u": "5", "v": "6", "w": "7", "e": "h", "f": "i", "g": "j"}],
     "otshy": [{"e": "B", "f": "1", "g": "2"}, {"e": "5", "f": "6", "g": "7", "c": "j", "d": "w"}], "barys": [{"w": "c", "v": "b", "u": "a", "B": "e", "C": "f", "D": "g"}, {"w": "7", "v": "6", "u": "o", "B": "l", "C": "m", "D": "n"}],
-    "kobyz": [{"8": "l", "9": "m", "0": "n"}, {"8": "e", "9": "f", "0": "g", "w": "7", "v": "6", "u": "5"}]}
+    "kobyz": [{"8": "l", "9": "m", "0": "n"}, {"8": "e", "9": "f", "0": "g", "w": "7", "v": "6", "u": "5"}],
+    "tomiris": [{"w": "7", "v": "6", "u": "5", "f": "1", "g": "2", "e": "B"}, {"w": "r", "v": "q", "u": "y", "e": "h", "f": "i", "g": "j"}]}
 for n, sets in LOOKS.items():
     src = Image.open(f"{OUT}/hero{'' if n == 'mergen' else '_' + n}.png").convert("RGBA"); half = src.height // 2
     for i, m in enumerate(sets):
@@ -1502,9 +1582,9 @@ def add_poses(name, cols, lean, crouch=1, legs=0.8, every=False):
         f = new(W, h); f.paste(s.crop((i * w, 0, i * w + w, h)), (pad, 0)); fr.append(f)
     src = fr[:4] if every else [fr[1]]
     sheet(fr + [posed(f, lean, 0, legs) for f in src] + [posed(f, -lean, crouch, legs) for f in src] if every else fr + [posed(fr[1], -lean, crouch, legs), posed(fr[1], lean, 0, legs)], name)
-for n in ("", "_aisulu", "_baksy", "_batyr", "_otshy", "_barys", "_kobyz"): add_poses("hero" + n, 4, 2, every=True)
+for n in ("", "_aisulu", "_baksy", "_batyr", "_otshy", "_barys", "_kobyz", "_tomiris"): add_poses("hero" + n, 4, 2, every=True)
 for n in LOOKS:
     for i in (2, 3): add_poses(f"hero_{n}_{i}", 4, 2, every=True)
-for n in ("shade", "bones", "moth", "raider", "archer", "wolf", "imp", "guard", "shaman", "viper", "mirage", "ironclad", "magpie", "claw"): add_poses(n, 4, 2)
+for n in ("shade", "bones", "moth", "raider", "archer", "wolf", "imp", "guard", "shaman", "viper", "mirage", "ironclad", "magpie", "claw", "horseman", "banner"): add_poses(n, 4, 2)
 add_poses("brute", 4, 4); add_poses("bear", 5, 4); add_poses("boar", 5, 4); add_poses("eagle", 5, 4); add_poses("giant", 5, 4)
-for n in ["alpha", "stone", "khan", "aidahar", "albasty", "dev", "iron", "kempir", "kempir_2", "kempir_3"] + ["shadow_" + a for a in ("bow", "knives", "staff", "mace", "pot", "claws", "kobyz")]: add_poses(n, 5, 6, 2)
+for n in ["alpha", "stone", "khan", "aidahar", "albasty", "dev", "iron", "kempir", "kempir_2", "kempir_3"] + ["shadow_" + a for a in ("bow", "knives", "staff", "mace", "pot", "claws", "kobyz", "lance")]: add_poses(n, 5, 6, 2)

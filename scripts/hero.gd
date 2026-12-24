@@ -6,7 +6,7 @@ const COLS := 12
 const SKINS := {
 	"mergen": preload("res://art/hero.png"), "aisulu": preload("res://art/hero_aisulu.png"), "baksy": preload("res://art/hero_baksy.png"),
 	"batyr": preload("res://art/hero_batyr.png"), "otshy": preload("res://art/hero_otshy.png"), "barys": preload("res://art/hero_barys.png"),
-	"kobyz": preload("res://art/hero_kobyz.png"),
+	"kobyz": preload("res://art/hero_kobyz.png"), "tomiris": preload("res://art/hero_tomiris.png"),
 }
 ## Облики за мастерство: второй и третий.
 const LOOKS := {
@@ -17,16 +17,20 @@ const LOOKS := {
 	"otshy": [preload("res://art/hero_otshy_2.png"), preload("res://art/hero_otshy_3.png")],
 	"barys": [preload("res://art/hero_barys_2.png"), preload("res://art/hero_barys_3.png")],
 	"kobyz": [preload("res://art/hero_kobyz_2.png"), preload("res://art/hero_kobyz_3.png")],
+	"tomiris": [preload("res://art/hero_tomiris_2.png"), preload("res://art/hero_tomiris_3.png")],
 }
 const WEAPON := {
 	"bow": preload("res://art/w_bow.png"), "knives": preload("res://art/w_knife.png"), "staff": preload("res://art/w_staff.png"),
 	"mace": preload("res://art/w_mace.png"), "pot": preload("res://art/w_pot.png"), "claws": preload("res://art/w_claws.png"),
-	"kobyz": preload("res://art/w_kobyz.png"),
+	"kobyz": preload("res://art/w_kobyz.png"), "lance": preload("res://art/w_lance.png"),
 }
 const ARROW := preload("res://art/arrow.png")
 
 const DASH_SPEED := 1500.0
 const ACCEL := 3000.0
+## Конь тяжелее на поворотах. Полный разгон набирается за столько секунд и теряется вдвое быстрее.
+const HORSE_ACCEL := 1700.0
+const GALLOP_SEC := 1.1
 ## Прицельный выстрел сильнее автоатаки: награда за точность.
 const AIM_BONUS := 1.35
 
@@ -46,6 +50,7 @@ var skin: Texture2D = SKINS.mergen
 var weapon := "bow"
 var swing_side := 1.0   # удары ближнего боя идут то слева, то справа
 var face_t := 0.0
+var gallop := 0.0       # разгон коня от 0 до 1
 var dash_t := 0.0
 var dash_dir := Vector2.ZERO
 var dash_hits: Array[Enemy] = []
@@ -57,6 +62,10 @@ var dash_from := Vector2.ZERO
 
 static func look(id: String, n: int) -> Texture2D:
 	return SKINS[id] if n <= 0 else LOOKS[id][n - 1]
+
+## Во сколько раз увеличить портрет: всадница крупнее остальных и рисуется мельче.
+static func fit(tex: Texture2D, zoom: int) -> float:
+	return float(zoom if tex.get_height() <= 64 else zoom - maxi(zoom / 4, 1))
 
 func setup(w: World, pos: Vector2) -> void:
 	world = w
@@ -166,12 +175,29 @@ func _move(delta: float) -> void:
 		var d := position.distance_to(goal)
 		if d > 2.0:
 			want = position.direction_to(goal) * minf(top, d * 16.0)
-	vel = vel.move_toward(want, ACCEL * delta)
+	vel = vel.move_toward(want, (HORSE_ACCEL if weapon == "lance" else ACCEL) * delta)
 	position = world.walk(position, position + vel * delta, radius)
+	if weapon == "lance":
+		_ride(delta, vel.length() > top * 0.8)
 	if coasting or target:
 		goal = position
 	if face_t <= 0.0 and vel.length() > 20.0:
 		facing = vel.normalized()
+
+## Разгон коня. На полном скаку копыта раздают удары и расталкивают мелких врагов.
+func _ride(delta: float, fast: bool) -> void:
+	gallop = move_toward(gallop, 1.0 if fast else 0.0, delta / (GALLOP_SEC if fast else GALLOP_SEC * 0.5))
+	if gallop < 1.0:
+		return
+	world.particle(position + Vector2(0, 14) - vel * 0.06, -vel * 0.1 + Vector2(0, -20), Color("b08a5a", 0.7), 0.3, 6.0)
+	for e in world.enemies:
+		if e.dead or e.gone or e.asleep or e.elite or e is Boss or e.mass > 1.6 or clock < e.hoof_t or e.position.distance_to(position) > radius + e.radius + 8.0:
+			continue
+		e.hoof_t = clock + 1.0
+		world.hit(e, float(Data.WEAPONS.lance.hoof) * world.mods.dmg * world.plate(e))
+		# В сторону от пути коня, чтобы дорога впереди очищалась.
+		var side := signf(vel.cross(e.position - position))
+		e.launch(vel.normalized().rotated((side if side != 0.0 else 1.0) * 1.0) * 380.0 * world.mods.push)
 
 func reach() -> float:
 	var r: float = Data.WEAPONS[weapon].reach
@@ -226,6 +252,10 @@ func _loose(dir: Vector2, power: float, at: Vector2) -> void:
 			if volley % 4 == 0:
 				for a: float in ([-0.35, 0.0, 0.35] if world.mods.twin > 0 else [0.0]):
 					world.throw("wave", dir.rotated(a), dmg * 1.4, hot, at)
+		"lance":
+			var hard := gallop >= 1.0 and volley % 3 == 0
+			for a: float in ([-0.42, 0.0, 0.42] if triple else [0.0]):
+				world.swing(dir.rotated(a), reach(), arm.half, dmg * lerpf(arm.walk, arm.ride, gallop), hard, hot)
 		"kobyz":
 			world.throw("note", dir, dmg, hot, at)
 			if volley % 4 == 0:
@@ -245,12 +275,19 @@ func _face(dir: Vector2) -> void:
 	face_t = 0.22
 
 func top() -> float:
-	return 46.0
+	return 70.0 if weapon == "lance" else 46.0
+
+## Шаг коня длиннее человеческого.
+func step_frame() -> int:
+	return int(gait / 26.0) % 4 if weapon == "lance" and walk_t > 0.0 else super()
 
 func _draw() -> void:
 	draw_shadow()
 	draw_set_transform(Vector2(0, radius * 0.85), 0.0, Vector2(1.0, 0.45))
 	draw_arc(Vector2.ZERO, radius + 8, 0, TAU, 36, Color("5fd6b8", 0.55), 3.0)
+	if gallop > 0.0:
+		# Золотая дуга показывает разгон коня.
+		draw_arc(Vector2.ZERO, radius + 13, PI / 2.0 - PI * gallop, PI / 2.0 + PI * gallop, 36, Color("f2c14e", 0.95 if gallop >= 1.0 else 0.6), 4.0)
 	draw_set_transform(Vector2.ZERO)
 	if dash_t > 0.0:
 		for i in 3:
@@ -293,6 +330,10 @@ func _draw_weapon(at: Vector2, k: float) -> void:
 			item(tex, at + Vector2(-f * 12, 10), PI / 2.0 + f * 0.5, Vector2(3, 3.5))
 		"staff":
 			item(tex, at + Vector2(f * 15, 12) + facing * 4.0 * k, -PI / 2.0 + f * (0.12 + 0.5 * k), Vector2(8, 5.5))
+		"lance":
+			# Копьё под мышкой: выпад вперёд за первую четверть, затем назад.
+			var out := 34.0 * clampf((1.0 - k) / 0.2, 0.0, 1.0) * clampf(k / 0.6, 0.0, 1.0)
+			item(tex, at + Vector2(f * 2, -2) + facing * (out - 6.0), facing.angle(), Vector2(11, 4))
 		"kobyz":
 			# Инструмент у груди, смычок ходит поперёк струн.
 			item(tex, at + Vector2(f * 9, 12), -PI / 2.0 + f * 0.25, Vector2(8, 5.5))

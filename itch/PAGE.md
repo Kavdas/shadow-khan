@@ -55,13 +55,13 @@
 > Shadow Khan is a horde survival roguelite where you actively cast your abilities and combine them. Hold out through the night, gather gold, level up and break the shroud of the boss waiting at the end.
 >
 > - 9 chapters, each with its own land, horde and boss: from a giant wolf to a seven-headed witch
-> - 7 heroes, each with a unique weapon and abilities, unlocked with the gold you bring back
-> - 14 abilities that change each other: fire storms, burning arrow rain, ice explosions. Upgrade one to level 5 and it becomes a super ability
-> - 16 items from chests: find both halves of a pair and they merge into a legendary one
+> - 8 heroes, each with a unique weapon and abilities, unlocked with the gold you bring back
+> - 16 abilities that change each other: fire storms, burning arrow rain, ice explosions. Upgrade one to level 5 and it becomes a super ability
+> - 18 items from chests: find both halves of a pair and they merge into a legendary one
 > - 22 rewards of three rarities and 7 permanent upgrades in your yurt
 > - Every night is different: runes, shrines, a black trader, cursed barrows, captives and beast lairs
 > - Oaths: make the night harder for more gold
-> - A daily trial, hero mastery with new looks, and a chronicle of 65 feats
+> - A daily trial, hero mastery with new looks, and a chronicle of 72 feats
 > - The Ascent: a mountain of 12 short tiers with a choice of road after each, and ten stages of difficulty
 > - Endless night mode with a best time to beat
 > - Mouse, WASD or arrow keys. On arrows the abilities aim themselves, so you can play with no mouse at all
@@ -88,13 +88,13 @@
 > «Хан Теней» это выживание в орде, где способности применяешь ты сам и складываешь их в комбо. Продержись ночь, собирай золото, расти в уровне и сорви покров с босса.
 >
 > - 9 глав со своей землёй, ордой и боссом: от огромного волка до семиголовой Жалмауыз Кемпир
-> - 7 персонажей, у каждого своё оружие и свои способности, открываются за золото
-> - 14 способностей, которые меняют друг друга. На 5 уровне способность становится супер-версией
-> - 16 предметов из сундуков: две половины пары соединяются в легендарный предмет
+> - 8 персонажей, у каждого своё оружие и свои способности, открываются за золото
+> - 16 способностей, которые меняют друг друга. На 5 уровне способность становится супер-версией
+> - 18 предметов из сундуков: две половины пары соединяются в легендарный предмет
 > - 22 награды трёх редкостей и 7 постоянных улучшений в юрте
 > - Каждая ночь другая: руны, святилища, чёрный торговец, проклятые курганы, пленные воины и логова зверей
 > - Клятвы: сделай ночь труднее и получи больше золота
-> - Испытание дня, мастерство героев с новыми обликами и летопись из 65 подвигов
+> - Испытание дня, мастерство героев с новыми обликами и летопись из 72 подвигов
 > - Режим «Бесконечная ночь» с рекордом по времени
 > - Мышь, WASD или стрелки: на стрелках способности целятся сами, мышь не нужна
 >
@@ -103,6 +103,19 @@
 > **Об ИИ:** код, графика, музыка, звуки и тексты прототипа сделаны с помощью генеративного ИИ. Идеи, проверка в игре и решения мои.
 
 ## Записи в блоге
+
+**0.19 The rider queen**
+
+> A hero who never stands still.
+>
+> - Tomiris fights from horseback: the faster the horse, the harder the lance. At full gallop its hooves throw small foes off the road
+> - Jaw trap: stuns whoever steps on it and everyone near. Throw an enemy into it for double damage
+> - Sandstorm: swirls around you, slows the horde and swallows its arrows. Carry it into fire and the sand turns to glass
+> - Seven new combos, two new items and a legendary one
+> - Shadow riders charge across the field in a straight line. Step aside, or leave a trap in their way
+> - Banner bearers drive on everyone around them. Take them down first
+>
+> What was your best gallop?
 
 **0.18 The kobyz player**
 

@@ -12,7 +12,7 @@ const TEX := {"alpha": ALPHA, "stone": STONE, "khan": BODY, "aidahar": preload("
 	"iron": preload("res://art/iron.png"), "shadow": preload("res://art/shadow_bow.png"), "kempir": preload("res://art/kempir.png")}
 ## Тень повторяет выбранного героя, а у Кемпир с каждой фазой гаснут головы.
 const SHADOWS := {"bow": preload("res://art/shadow_bow.png"), "knives": preload("res://art/shadow_knives.png"), "staff": preload("res://art/shadow_staff.png"),
-	"mace": preload("res://art/shadow_mace.png"), "pot": preload("res://art/shadow_pot.png"), "claws": preload("res://art/shadow_claws.png"), "kobyz": preload("res://art/shadow_kobyz.png")}
+	"mace": preload("res://art/shadow_mace.png"), "pot": preload("res://art/shadow_pot.png"), "claws": preload("res://art/shadow_claws.png"), "kobyz": preload("res://art/shadow_kobyz.png"), "lance": preload("res://art/shadow_lance.png")}
 const HEADS: Array[Texture2D] = [preload("res://art/kempir.png"), preload("res://art/kempir_2.png"), preload("res://art/kempir_3.png")]
 const HAMMER := preload("res://art/hammer.png")
 const SHIELD_MAX := 4
@@ -346,6 +346,10 @@ func _volley(hero: Hero) -> void:
 		"kobyz":
 			for i in 5:
 				shot.call(aim.rotated((i - 2) * 0.26), 300.0, 13.0, "note")
+		"lance":
+			# Две пары быстрых выпадов, между ними можно проскочить.
+			for i in 4:
+				shot.call(aim.rotated((i - 1.5) * 0.17), 540.0, 13.0, "wave")
 		"mace":
 			for i in 5:
 				shot.call(aim.rotated((i - 2) * 0.32), 330.0, 17.0, "wave")

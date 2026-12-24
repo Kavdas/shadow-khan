@@ -3,8 +3,8 @@ extends Node
 
 const RATE := 22050
 ## Записанные звуки и сколько у каждого вариантов: частые не повторяются подряд.
-const FILES := {"w_bow": 3, "w_knives": 3, "w_staff": 3, "w_mace": 3, "w_pot": 3, "w_claws": 3, "w_kobyz": 3, "hit": 3, "die": 3, "foe_shot": 3, "rock": 2}
-const SINGLE: Array[String] = ["fall", "call", "ward", "voice_alpha", "voice_stone", "voice_khan", "voice_aidahar", "voice_albasty", "voice_dev", "voice_iron", "voice_shadow", "voice_kempir"]
+const FILES := {"w_bow": 3, "w_knives": 3, "w_staff": 3, "w_mace": 3, "w_pot": 3, "w_claws": 3, "w_kobyz": 3, "w_lance": 3, "hit": 3, "die": 3, "foe_shot": 3, "rock": 2}
+const SINGLE: Array[String] = ["fall", "call", "ward", "trap", "snap", "sand", "voice_alpha", "voice_stone", "voice_khan", "voice_aidahar", "voice_albasty", "voice_dev", "voice_iron", "voice_shadow", "voice_kempir"]
 ## Темы, к которым с ростом орды добавляется второй слой барабанов.
 const LAYERED: Array[String] = ["battle", "deep", "abyss"]
 var heat := 0.0      # насколько жарко в бою, 0..1

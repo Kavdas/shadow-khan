@@ -225,7 +225,7 @@ func _captive(s: Dictionary, d: float) -> void:
 	pic.hframes = Hero.COLS
 	pic.vframes = 2
 	pic.scale = Vector2(2, 2)
-	pic.offset = Vector2(0, -9)
+	pic.offset = Vector2(0, 5.5 - pic.texture.get_height() / 4.0)
 	pic.position = s.pos
 	world.add_child(pic)
 	ally = {"t": ALLY_SEC, "cd": 0.0, "node": pic, "walk": 0.0}

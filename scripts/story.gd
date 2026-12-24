@@ -96,7 +96,7 @@ func _draw() -> void:
 		var tex: Texture2D = Hero.SKINS[Save.hero]
 		var s := Vector2(tex.get_width() / float(Hero.COLS), tex.get_height() / 2.0)
 		draw_set_transform(Vector2(1104, FRAME.position.y + 448), 0.0, Vector2(-1, 1))
-		draw_texture_rect_region(tex, Rect2(Vector2(-s.x * 4.0, -s.y * 8.0), s * 8.0), Rect2(Vector2.ZERO, s))
+		draw_texture_rect_region(tex, Rect2(Vector2(-s.x / 2.0, -s.y) * Hero.fit(tex, 8), s * Hero.fit(tex, 8)), Rect2(Vector2.ZERO, s))
 		draw_set_transform(Vector2.ZERO)
 	if SCENES[id][page][0] == "mirror":
 		# Из зеркала смотрит тень выбранного героя, сам он стоит спиной к раме.

@@ -583,7 +583,7 @@ func _feat_rules() -> void:
 		if not Loc.TEXT.has("F_" + id) and not id.begins_with("BOSS_") and not Loc.TEXT.has("C_" + id.trim_prefix("COMBO_")):
 			check(false, "у подвига нет имени: " + id)
 	var found := {}
-	for file: String in ["world", "fields", "spirits"]:
+	for file: String in ["world", "fields", "spirits", "snares"]:
 		var re := RegEx.create_from_string('score_combo\\("([A-Z]+)"|"(IMPACT|SHATTER|SPREAD)"')
 		for hit in re.search_all(FileAccess.get_file_as_string("res://scripts/%s.gd" % file)):
 			found[hit.get_string(1) + hit.get_string(2)] = true
@@ -2090,7 +2090,7 @@ func _talent_rules() -> void:
 		for id: String in mine:
 			for i in int(Data.TALENTS[id][1]):
 				bag.append(id)
-			if id not in ["hook_many", "frost_stun", "idol_time", "ward_power", "call_time"]:
+			if id not in ["hook_many", "frost_stun", "idol_time", "ward_power", "call_time", "trap_more"]:
 				check(_trial(skill, [id])[1] != base[1], "улучшение работает: " + id)
 			if not Loc.TEXT.has(id) or not Loc.TEXT.has(id + "_d"):
 				check(false, "нет текста: " + id)
@@ -2267,6 +2267,9 @@ func _cast_some(w: World, e: Enemy, d: float) -> void:
 		match h.slots[i]:
 			"ward":
 				if d < 120.0:
+					h.cast(i, e.position)
+			"sand":
+				if d < 150.0:
 					h.cast(i, e.position)
 			"call":
 				if d < 380.0:
@@ -2828,10 +2831,175 @@ func _new_beasts() -> void:
 		w.free()
 	Save.auto_attack = true
 
+## Капканы, песчаная буря и их сочетания.
+func _snare_rules() -> void:
+	var w := _armed("mergen", [Vector2(200, 0), Vector2(240, 0)])
+	for e in w.enemies:
+		e.stun_t = 0.0
+	w.hero.slots.assign(["trap", "sand", "push", "chain"])
+	w.hero.cast(0, w.enemies[0].position)
+	w.step(DT)
+	check(w.enemies[0].hp == 1e6 and w.snares.traps.size() == 1, "капкан раскрывается не сразу")
+	run(w, 0.5)
+	check(w.enemies.all(func(e: Enemy) -> bool: return e.hp < 1e6 and e.stun_t > 0.5), "захлопнулся: бьёт и оглушает всех рядом")
+	run(w, 0.7)
+	check(w.snares.traps.is_empty(), "и ломается")
+	for i in 30:
+		w.snares.set_trap(Vector2(900, 900), 1.0)
+	check(w.snares.traps.size() == Snares.TRAP_MAX, "капканов не бывает слишком много")
+	run(w, Snares.TRAP_SEC + 0.1)
+	check(w.snares.traps.is_empty(), "лишние со временем исчезают")
+	w.hero.dead = false
+	w.hero.hp = 100.0
+	w.take_reward("trap_more")
+	w.take_reward("trap_more")
+	w.hero.cds[0] = 0.0
+	w.hero.cast(0, Vector2(900, 900))
+	check(w.snares.traps.size() == 3, "охотничья тропа ставит капканов больше")
+	w.free()
+	for sort: String in ["FIRETRAP", "ICETRAP"]:
+		w = _armed("mergen", [Vector2(200, 0)])
+		var at := w.enemies[0].position
+		if sort == "FIRETRAP":
+			w.add_wall(at + Vector2(50, -60), at + Vector2(50, 60))
+		else:
+			w.fields.add_patch(at, 80.0)
+		w.snares.set_trap(at, 10.0)
+		run(w, 0.6)
+		check(sort in seen and (w.enemies[0].burn_t > 0.0 or w.enemies[0].chill_t > 0.0), "капкан берёт стихию: " + sort)
+		w.free()
+	w = _armed("mergen", [Vector2(120, 0)])
+	w.snares.set_trap(w.hero.position + Vector2(260, 0), 10.0)
+	w.snares.traps[0].arm = 0.0
+	w._push(Vector2.RIGHT, 230.0, 1.0)
+	run(w, 0.6)
+	check("BAIT" in seen, "брошенный враг захлопывает капкан")
+	w.free()
+
+	w = _armed("mergen", [Vector2(100, 0), Vector2(400, 0)])
+	w.enemies[0].stun_t = 0.0
+	w.hero.slots.assign(["sand", "", "", ""])
+	w.hero.cast(0, w.hero.position + Vector2(100, 0))
+	w.add_shot(w.hero.position + Vector2(200, 0), Vector2(-300, 0), 10.0, false)
+	w.shots[-1].by = "archer"
+	w.add_shot(w.hero.position + Vector2(0, 200), Vector2(0, -300), 10.0, false)
+	w.shots[-1].by = "khan"
+	run(w, 0.3)
+	check(w.shots.size() == 1 and w.shots[0].by == "khan", "песок держит стрелы толпы, но не босса")
+	check(w.enemies[0].hp < 1e6 and w.enemies[0].mire_t > 0.0 and w.enemies[1].hp == 1e6, "буря ранит и замедляет только тех, кто внутри")
+	w.hero.position += Vector2(290, 0)
+	w.hero.stop()
+	run(w, 0.6)
+	check(w.enemies[1].hp < 1e6, "буря ходит за героем")
+	run(w, Snares.STORM_SEC)
+	check(w.snares.storm.is_empty(), "и стихает")
+	w.free()
+	for sort: String in ["GLASS", "BURAN"]:
+		w = _armed("mergen", [Vector2(90, 0)])
+		w.snares.raise_storm(5.0, 150.0, 5.0, false)
+		if sort == "GLASS":
+			w.add_wall(w.hero.position + Vector2(60, -60), w.hero.position + Vector2(60, 60))
+		else:
+			w.fields.add_patch(w.hero.position, 80.0)
+		run(w, 0.3)
+		check(sort in seen, "буря берёт стихию: " + sort)
+		w.free()
+	w = _armed("mergen", [Vector2(90, 0), Vector2(-90, 0), Vector2(0, 110)])
+	w.snares.raise_storm(0.0, 150.0, 5.0, false)
+	w.snares.lightning(w.enemies[0].position, 20.0)
+	check("DRYSTORM" in seen and w.enemies.all(func(e: Enemy) -> bool: return e.hp < 1e6), "молния бьёт всех в песке")
+	w.enemies[2].stun_t = 0.0
+	w.snares.set_trap(w.enemies[0].position, 5.0)
+	w.snares.traps[0].arm = 0.0
+	w.step(DT)
+	check("QUICKSAND" in seen and w.enemies[2].thrown(), "зыбучие пески тянут врагов к капкану")
+	w.free()
+
+	w = _with(["lasso"])
+	var a := foe(w, w.hero.position + Vector2(200, 0))
+	a.max_hp = 1000.0
+	a.hp = 1000.0
+	w.mods.crit = 0.0
+	a.stun_t = 0.0
+	w.hit(a, 100.0)
+	var free_hit: float = 1000.0 - a.hp
+	a.hp = 1000.0
+	a.stun_t = 2.0
+	w.hit(a, 100.0)
+	check(is_equal_approx(1000.0 - a.hp, free_hit * 1.15), "аркан: оглушённым больнее")
+	w.free()
+	w = _with(["lasso", "scarf"])
+	check("steppe" in w.bag and Data.RECIPES.size() == 9 and Data.ITEMS.size() == 18, "аркан и платок дают духа степи")
+	a = foe(w, w.hero.position + Vector2(90, 0))
+	a.stun_t = 0.0
+	w.hero.max_hp = 1e6
+	w.hero.hp = 1e6
+	seed(5)
+	var missed := 0
+	for i in 1000:
+		var hp := w.hero.hp
+		w.hurt_hero(1.0)
+		missed += 1 if w.hero.hp == hp else 0
+	check(missed > 100 and missed < 180 and a.stun_t > 0.9, "платок уводит от части ударов, промах оглушает: %d" % missed)
+	w.free()
+
+## Томирис: разгон, копыта и узкий выпад. Новые враги: всадник и знаменосец.
+func _rider_rules() -> void:
+	var w := _armed("tomiris", [Vector2(120, 0), Vector2(120, 90)])
+	var slow := _strike_once(w, Vector2(200, 0), 0.1)
+	check(slow[0] > 0.0 and slow[1] == 0.0, "копьё бьёт узкой полосой %s" % [slow])
+	w.enemies[0].hp = 1e6
+	w.hero.gallop = 1.0
+	var quick := _strike_once(w, Vector2(200, 0), 0.02)
+	check(is_equal_approx(quick[0], slow[0] * 1.7 / 0.95), "на полном скаку намного больнее %s" % [quick])
+	w.free()
+	w = _armed("tomiris", [])
+	Save.auto_attack = false
+	var e := foe(w, w.hero.position + Vector2(620, 0), "shade")
+	e.max_hp = 500.0
+	e.hp = 500.0
+	e.stun_t = 99.0
+	w.hero.wish = Vector2.RIGHT
+	run(w, 0.5)
+	check(w.hero.gallop > 0.2 and w.hero.gallop < 1.0, "конь разгоняется постепенно")
+	var met := false
+	for i in int(2.0 / DT):
+		w.step(DT)
+		met = met or e.hp < 500.0
+	check(w.hero.gallop == 1.0 and met and e.hp > 480.0, "копыта бьют один раз и сбивают с дороги")
+	w.hero.wish = Vector2.ZERO
+	run(w, 0.9)
+	check(w.hero.gallop == 0.0, "остановился, разгон пропал")
+	w.free()
+
+	w = still()
+	w.hero.max_hp = 1e6
+	w.hero.hp = 1e6
+	e = w.spawn("horseman", w.hero.position + Vector2(300, 0))
+	e.rest = 0.0
+	run(w, 2.2)
+	check(w.hero.hp < 1e6 and e.position.x < w.hero.position.x - 60.0, "всадник ранит и проносится мимо")
+	w.free()
+	w = still()
+	w.hero.max_hp = 1e6
+	w.hero.hp = 1e6
+	e = w.spawn("banner", w.hero.position + Vector2(260, 0))
+	var pal := w.spawn("shade", w.hero.position + Vector2(330, 60))
+	var away := w.spawn("shade", w.hero.position + Vector2(-330, 0))
+	run(w, 1.4)
+	check(pal.rally_t > 0.0 and away.rally_t == 0.0, "знамя торопит только ближних")
+	e.dead = true
+	run(w, 0.9)
+	check(pal.rally_t == 0.0, "без знаменосца подъём проходит")
+	w.free()
+	Save.auto_attack = true
+
 func _weapon_rules() -> void:
 	_spirit_rules()
 	_new_items()
 	_new_beasts()
+	_snare_rules()
+	_rider_rules()
 	var arms := {}
 	for id: String in Data.HEROES:
 		var arm: String = Data.HEROES[id].weapon

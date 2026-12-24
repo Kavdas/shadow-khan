@@ -1265,7 +1265,7 @@ func _hero_card(id: String) -> Button:
 		var s := Vector2(tex.get_width() / float(Hero.COLS), tex.get_height() / 2.0)
 		b.draw_circle(Vector2(62, 60), 40, Color("120c1c"))
 		b.draw_arc(Vector2(62, 60), 40, 0, TAU, 40, Color("f2c14e") if chosen else Color("55447a"), 4.0)
-		b.draw_texture_rect_region(tex, Rect2((Vector2(62, 57) - s * 1.5).round(), s * 3.0), Rect2(Vector2.ZERO, s), Color.WHITE if own else Color(0.62, 0.6, 0.72))
+		b.draw_texture_rect_region(tex, Rect2((Vector2(62, 57) - s * Hero.fit(tex, 3) / 2.0).round(), s * Hero.fit(tex, 3)), Rect2(Vector2.ZERO, s), Color.WHITE if own else Color(0.62, 0.6, 0.72))
 		var arm: Texture2D = Hero.WEAPON[h.weapon]
 		b.draw_set_transform(Vector2(90, 80), -PI / 4.0, Vector2(2, 2))
 		b.draw_texture(arm, -arm.get_size() / 2.0, Color.WHITE if own else Color(0.62, 0.6, 0.72))
@@ -1331,7 +1331,7 @@ func show_hero() -> void:
 		var tex := Hero.look(id, i)
 		var s := Vector2(tex.get_width() / float(Hero.COLS), tex.get_height() / 2.0)
 		_choice(row, "Look%d" % i, Chronicle.LOOK_RANK[i], i == Save.looks.get(id, 0), func() -> void: Save.looks[id] = i,
-			func(b: Button, on: bool) -> void: b.draw_texture_rect_region(tex, Rect2((Vector2(b.size.x / 2.0, 58) - s * 1.5).round(), s * 3.0), Rect2(Vector2.ZERO, s), Color.WHITE if on else Color(0.1, 0.07, 0.15)))
+			func(b: Button, on: bool) -> void: b.draw_texture_rect_region(tex, Rect2((Vector2(b.size.x / 2.0, 58) - s * Hero.fit(tex, 3) / 2.0).round(), s * Hero.fit(tex, 3)), Rect2(Vector2.ZERO, s), Color.WHITE if on else Color(0.1, 0.07, 0.15)))
 	label(box, tr("OPENS_WITH"), 22, Color("f2c14e"))
 	row = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1517,7 +1517,7 @@ func show_daily() -> void:
 	kit.draw.connect(func() -> void:
 		var tex: Texture2D = Hero.SKINS[now.hero]
 		var s := Vector2(tex.get_width() / float(Hero.COLS), tex.get_height() / 2.0)
-		kit.draw_texture_rect_region(tex, Rect2((Vector2(60, 58) - s * 2.0).round(), s * 4.0), Rect2(Vector2.ZERO, s))
+		kit.draw_texture_rect_region(tex, Rect2((Vector2(60, 58) - s * Hero.fit(tex, 4) / 2.0).round(), s * Hero.fit(tex, 4)), Rect2(Vector2.ZERO, s))
 		var things: Array = [Data.HEROES[now.hero].start[0], now.skill] + now.items
 		for i in things.size():
 			var c := Vector2(186 + i * 124, 36)
@@ -1652,11 +1652,11 @@ func _beast_mark(id: String) -> String:
 func _book_combos(box: Control) -> void:
 	var own := Chronicle.COMBOS.filter(func(c: String) -> bool: return "COMBO_" + c in Save.feats)
 	label(box, tr("COMBOS_d") % [own.size(), Chronicle.COMBOS.size()], 18)
-	_tiles(box, 4, Vector2(292, 44), Chronicle.COMBOS, func(b: Button, id: String) -> void:
+	_tiles(box, 4, Vector2(292, 34), Chronicle.COMBOS, func(b: Button, id: String) -> void:
 		var pair: Array = Data.PAIRS.get(id, [{"IMPACT": ["push", "hook"], "HUNT": ["mark", "mark"], "POWDER": ["wall", "wall"]}.get(id, [])])[0]
 		for i in 2 if pair[0] != pair[1] else 1:
-			Icons.draw(b, pair[i], Vector2(26 + i * 30, 22), 1)
-		b.draw_string(SMALL, Vector2(76, 28), tr("C_" + id).to_lower() if id in own else "???", HORIZONTAL_ALIGNMENT_LEFT, 210, 18, Color("ffc94d") if id in own else Color("aaa6bd")),
+			Icons.draw(b, pair[i], Vector2(26 + i * 30, 17), 1)
+		b.draw_string(SMALL, Vector2(76, 23), tr("C_" + id).to_lower() if id in own else "???", HORIZONTAL_ALIGNMENT_LEFT, 210, 18, Color("ffc94d") if id in own else Color("aaa6bd")),
 		func(id: String) -> String:
 			var s := tr("CD_" + id)
 			return s + ("  × %d" % Chronicle.count("combo:" + id) if id in own and Chronicle.count("combo:" + id) > 0 else ""))

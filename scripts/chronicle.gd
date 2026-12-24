@@ -12,7 +12,8 @@ const COMBO_GOLD := 10
 const BOSS_GOLD := 40
 const COMBOS := ["FIREHOOK", "SPREAD", "FIRESTORM", "FIRERAIN", "DETONATE", "FIREDASH", "STEAM", "SHATTER", "CONDUCT", "ICESTORM", "HAIL", "ICEHOOK",
 	"SHARDS", "ICEDASH", "THUNDER", "ROD", "RESOUND", "GUST", "VOLLEY", "STORMHUNT", "BORDER", "IMPACT", "HUNT", "POWDER",
-	"FIREWOLF", "ICEWOLF", "HOWL", "PREY", "FIREWARD", "ICEWARD", "VOLTWARD"]
+	"FIREWOLF", "ICEWOLF", "HOWL", "PREY", "FIREWARD", "ICEWARD", "VOLTWARD",
+	"FIRETRAP", "ICETRAP", "BAIT", "GLASS", "BURAN", "DRYSTORM", "QUICKSAND"]
 ## Подвиги, которые копятся годами: что считаем и сколько нужно.
 const GOALS := {
 	"KILLS_1": ["kill", 1000], "KILLS_2": ["kill", 10000], "ELITES": ["elite", 50], "BEAR": ["kill:bear", 1], "PLACES": ["place", 20],
@@ -20,13 +21,13 @@ const GOALS := {
 }
 ## И те, что нужно успеть за одну ночь.
 const NIGHT_GOALS := {"RUNES": ["rune", 5], "LEVEL": ["level", 40], "LONG_NIGHT": ["time", 10]}
-const BEASTS := ["shade", "bones", "moth", "raider", "archer", "wolf", "imp", "guard", "shaman", "viper", "mirage", "ironclad", "magpie", "claw", "brute", "bear", "boar", "eagle", "giant"]
+const BEASTS := ["shade", "bones", "moth", "raider", "archer", "wolf", "imp", "guard", "shaman", "viper", "mirage", "ironclad", "magpie", "claw", "horseman", "banner", "brute", "bear", "boar", "eagle", "giant"]
 
 ## Вид поручения -> награда.
 const TASKS := {"kill": 40, "combo": 40, "elite": 50, "place": 50, "rune": 50, "level": 60, "time": 60, "lean": 70, "vow": 80, "hero": 80}
 const TASK_MAX := 3
 const SWARM := ["shade", "bones", "moth"]
-const HEAVY := ["guard", "shaman", "ironclad", "brute", "claw", "magpie"]
+const HEAVY := ["guard", "shaman", "ironclad", "brute", "claw", "magpie", "horseman", "banner"]
 
 ## Опыт мастерства, с которого начинается каждое звание.
 const RANKS := [0, 60, 150, 280, 450, 660, 910, 1200, 1540, 1940]
