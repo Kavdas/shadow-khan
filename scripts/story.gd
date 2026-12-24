@@ -94,17 +94,17 @@ func _draw() -> void:
 	if SCENES[id][page][0] == "kaisar":
 		# Напротив Кайсара стоит герой, выбранный игроком.
 		var tex: Texture2D = Hero.SKINS[Save.hero]
-		var s := Vector2(tex.get_width() / 4.0, tex.get_height() / 2.0)
+		var s := Vector2(tex.get_width() / float(Hero.COLS), tex.get_height() / 2.0)
 		draw_set_transform(Vector2(1104, FRAME.position.y + 448), 0.0, Vector2(-1, 1))
 		draw_texture_rect_region(tex, Rect2(Vector2(-s.x * 4.0, -s.y * 8.0), s * 8.0), Rect2(Vector2.ZERO, s))
 		draw_set_transform(Vector2.ZERO)
 	if SCENES[id][page][0] == "mirror":
 		# Из зеркала смотрит тень выбранного героя, сам он стоит спиной к раме.
 		var dark: Texture2D = Boss.look("shadow", Data.HEROES[Save.hero].weapon)
-		var s := Vector2(dark.get_width() / 5.0, dark.get_height() / 2.0)
+		var s := Vector2(dark.get_width() / float(Boss.COLS), dark.get_height() / 2.0)
 		draw_texture_rect_region(dark, Rect2(Vector2(640 - s.x * 2.0, FRAME.position.y + 400 - s.y * 4.0), s * 4.0), Rect2(Vector2.ZERO, s))
 		var skin: Texture2D = Hero.SKINS[Save.hero]
-		var h := Vector2(skin.get_width() / 4.0, skin.get_height() / 2.0)
+		var h := Vector2(skin.get_width() / float(Hero.COLS), skin.get_height() / 2.0)
 		draw_texture_rect_region(skin, Rect2(Vector2(250 - h.x * 2.0, FRAME.position.y + 452 - h.y * 4.0), h * 4.0), Rect2(Vector2.ZERO, h))
 	# Искры костра оживляют кадр.
 	for i in 22:

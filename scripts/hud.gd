@@ -42,6 +42,8 @@ func _process(_d: float) -> void:
 	queue_redraw()
 
 func _text(pos: Vector2, s: String, size_px: int, c: Color, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	if size_px == 18 and Save.big:
+		size_px = 22
 	var face: Font = SMALL if size_px == 18 else font
 	draw_string_outline(face, pos, s, align, width, size_px, 8, INK)
 	draw_string(face, pos, s, align, width, size_px, c)
@@ -51,6 +53,7 @@ func _draw() -> void:
 		return
 	var h := world.hero
 	_floating()
+	_intro()
 	var names := Binds.names()
 	var boss := world.boss
 	_xp()
@@ -64,8 +67,19 @@ func _draw() -> void:
 	_text(Vector2(956, top + 22), tr("KILLS") % world.kills, 18, CREAM, 300, HORIZONTAL_ALIGNMENT_RIGHT)
 	_text(Vector2(956, top + 44), tr("SCORE") % world.score, 18, Color("aaa6bd"), 300, HORIZONTAL_ALIGNMENT_RIGHT)
 	if world.chapter >= 0:
-		_text(Vector2(24, 78), tr("FOREVER") if world.forever else tr("CH_%d" % world.chapter), 18, Color("d3b0ff"))
-		if boss == null:
+		_text(Vector2(24, 78), tr("ASCENT_HUD") % [world.ascent.stage, world.ascent.tier + 1, Data.TIERS] if world.ascent else tr("FOREVER") if world.forever else tr("CH_%d" % world.chapter), 18, Color("d3b0ff"))
+		var row := 136.0 if boss else 102.0   # на поединке ниже подсказки
+		if world.ascent and world.ascent.danger != "":
+			_text(Vector2(24, row), tr("PERIL_" + world.ascent.danger), 18, Color("e0523f"))
+		elif world.places.curse != "":
+			_text(Vector2(24, row), tr("CURSE_" + world.places.curse), 18, Color("e0523f"))
+			row += 24.0
+		if not world.oaths.is_empty():
+			_text(Vector2(24, row), tr("OATHS_HUD") % [world.oaths.size(), roundi((world.vow() - 1.0) * 100.0)], 18, Color("aaa6bd"))
+		if world.ascent:
+			if boss == null and world.farewell <= 0.0 and world.ascent.state == "fight":
+				_task(world.ascent)
+		elif boss == null and world.farewell <= 0.0:
 			var left := maxf(world.boss_at - world.t, 0.0)
 			var soon := left < 15.0 and sin(world.time * 8.0) > 0.0
 			_text(Vector2(540, 54), clock(world.t), 33, Color("e0523f") if soon else CREAM, 200, HORIZONTAL_ALIGNMENT_CENTER)
@@ -79,6 +93,7 @@ func _draw() -> void:
 	var low := h.hp <= h.max_hp * 0.3
 	_bar(Rect2(50, 640, 336, 36), h.hp / h.max_hp, Color("5e1a2b") if low else Color("12464f"), Color("a32a35") if low else Color("1f8a84"), Color("e0523f") if low else Color("5fd6b8"))
 	_text(Vector2(50, 666), "%d / %d" % [ceili(h.hp), roundi(h.max_hp)], 22, CREAM, 336, HORIZONTAL_ALIGNMENT_CENTER)
+	_buffs()
 	for i in world.bag.size():
 		var r := Rect2(50 + i * 58, 584, 52, 52)
 		draw_style_box(lit if world.bag[i] in Data.RECIPES else plain, r)
@@ -103,6 +118,25 @@ func _draw() -> void:
 			# Свободное место: его займёт способность со следующего уровня.
 			_text(r.position + Vector2(0, 48), "+", 33, Color("6d6a85"), SLOT, HORIZONTAL_ALIGNMENT_CENTER)
 		_text(r.position + Vector2(7, 18), names[i], 18, GOLD if ready else Color("aaa6bd"))
+
+## Действующие руны и друг рядом: значок и сколько секунд осталось.
+func _buffs() -> void:
+	var at := Vector2(50, 524 if not world.bag.is_empty() else 584)
+	for id: String in world.places.buffs:
+		var r := Rect2(at, Vector2(52, 52))
+		draw_style_box(lit, r)
+		Places.draw_rune(self, id, r.get_center() - Vector2(0, 2), 2.0)
+		_left(r, world.places.buffs[id], Data.RUNES[id].color)
+		at.x += 58.0
+	if not world.places.ally.is_empty():
+		var r := Rect2(at, Vector2(52, 52))
+		draw_style_box(plain, r)
+		var face: Texture2D = world.places.ally.node.texture
+		draw_texture_rect_region(face, Rect2(r.position + Vector2(10, 6), Vector2(32, 34)), Rect2(6, 4, 16, 17))
+		_left(r, world.places.ally.t, Color("5fd6b8"))
+
+func _left(r: Rect2, sec: float, c: Color) -> void:
+	_text(r.position + Vector2(0, 50), str(ceili(sec)), 18, c, r.size.x - 4.0, HORIZONTAL_ALIGNMENT_RIGHT)
 
 ## Уровень способности: ромбики под значком, у супер-версии все горят её цветом.
 static func pips(ci: CanvasItem, at: Vector2, w: World, id: String) -> void:
@@ -138,9 +172,26 @@ func _map(r: Rect2) -> void:
 	var a: Vector2 = put.call(world.cam)
 	var b: Vector2 = put.call(world.cam + World.VIEW)
 	draw_rect(Rect2(a, b - a), Color(CREAM, 0.35), false, 2.0)
+	if world.scenery.on:
+		for s in world.scenery.solids:
+			if not s.off:
+				draw_rect(Rect2(put.call(s.pos) - Vector2(2, 2), Vector2(4, 4)), Color("55447a"))
 	for e in world.enemies:
 		if not e.elite:
 			draw_rect(Rect2(put.call(e.position) - Vector2(1, 1), Vector2(2, 2)), Color("b0486a"))
+	if world.ascent:
+		var hill := world.ascent
+		if hill.state == "fight" and hill.road.task == "race":
+			var x: float = put.call(Vector2(hill.wall_x, 0)).x
+			draw_rect(Rect2(r.position.x, r.position.y, x - r.position.x, r.size.y) if hill.wall_dir > 0.0 else Rect2(x, r.position.y, r.end.x - x, r.size.y), Color(Color("5b2f8f"), 0.8))
+		for p in hill.seals.slice(0, 1):
+			_gem(put.call(p), 5.0, GOLD, GOLD)
+		if hill.fire:
+			_gem(put.call(hill.fire.position), 7.0, Color("ffb347"), CREAM)
+	for s in world.places.spots:
+		Places.draw_mark(self, s.id, put.call(s.pos))
+	if not world.places.rune.is_empty() and sin(world.time * 8.0) > -0.6:
+		_gem(put.call(world.places.rune.pos), 7.0, Data.RUNES[world.places.rune.id].color, CREAM)
 	for d in world.drops:
 		if d.what == "chest":
 			draw_texture_rect(World.CHEST, Rect2(put.call(d.pos) - Vector2(8, 7), Vector2(16, 14)), false)
@@ -178,6 +229,14 @@ func _edge_arrows() -> void:
 	if not meal.is_empty():
 		goals.append(meal.pos)
 		looks.append(World.KAZY)
+	var rune := world.places.rune
+	if not rune.is_empty():
+		goals.append(rune.pos)
+		looks.append(Places.RUNE)
+	if world.ascent:
+		for p in world.ascent.goals():
+			goals.append(p)
+			looks.append(null)
 	var mid := World.VIEW / 2.0
 	for i in goals.size():
 		var p := goals[i]
@@ -189,12 +248,14 @@ func _edge_arrows() -> void:
 		if at.y < 250.0:
 			at.x = minf(at.x, 1006.0)   # не заезжаем на карту
 		var side := dir.orthogonal()
-		for part: Array in [[17.0, INK], [12.0, Color("9fd86b") if looks[i] == World.KAZY else GOLD]]:
+		for part: Array in [[17.0, INK], [12.0, Color("9fd86b") if looks[i] == World.KAZY else Data.RUNES[rune.id].color if looks[i] == Places.RUNE else GOLD]]:
 			var q: float = part[0]
 			draw_colored_polygon(PackedVector2Array([at + dir * q * 1.2, at - dir * q * 0.7 + side * q, at - dir * q * 0.7 - side * q]), part[1])
 		# Рядом со стрелкой то, к чему она ведёт.
 		var back := at - dir * 34.0
-		if looks[i]:
+		if looks[i] == Places.RUNE:
+			Places.draw_rune(self, rune.id, back, 1.0)
+		elif looks[i]:
 			var s := looks[i].get_size() * 2.0
 			draw_texture_rect(looks[i], Rect2((back - s / 2.0).round(), s), false)
 		else:
@@ -206,7 +267,7 @@ func _floating() -> void:
 		if not world.seen_by_cam(t.pos, 0.0):
 			continue
 		var a: float = clampf(t.t * 3.0, 0.0, 1.0)
-		var px: int = 22 if t.size < 26 else 33
+		var px: int = (22 if t.size < 26 else 33) + (11 if Save.big else 0)
 		var w := font.get_string_size(t.s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 		var at := Vector2(clampf(t.pos.x - world.cam.x - w / 2, 8, 1272 - w), t.pos.y - world.cam.y).round()
 		if t.has("id"):
@@ -255,12 +316,43 @@ func _lesson(names: Array) -> void:
 
 ## Подсказка справа от способностей.
 func _hint(s: String) -> void:
+	var face: Font = font if Save.big else SMALL
+	var px := 22 if Save.big else 18
 	var at := Vector2(836, 642)
-	draw_multiline_string_outline(SMALL, at, s, HORIZONTAL_ALIGNMENT_LEFT, 400, 18, -1, 8, INK)
-	draw_multiline_string(SMALL, at, s, HORIZONTAL_ALIGNMENT_LEFT, 400, 18, -1, Color("5fd6b8"))
+	draw_multiline_string_outline(face, at, s, HORIZONTAL_ALIGNMENT_LEFT, 430, px, -1, 8, INK)
+	draw_multiline_string(face, at, s, HORIZONTAL_ALIGNMENT_LEFT, 430, px, -1, Color("5fd6b8"))
 
 static func clock(sec: float) -> String:
 	return "%d:%02d" % [int(sec) / 60, int(sec) % 60]
+
+## Задача яруса: что делать, полоса и сколько осталось.
+func _task(a: Ascent) -> void:
+	var id: String = a.road.task
+	Ascent.draw_icon(self, id, Vector2(424, 50), 2.0)
+	_bar(Rect2(452, 34, 376, 28), a.progress(), Color("8a4b1e"), Color("c98a2b"), Color("fff0a8"))
+	_text(Vector2(452, 55), tr("TASK_" + id), 18, CREAM, 376, HORIZONTAL_ALIGNMENT_CENTER)
+	var line := tr("GOAL_" + id)
+	match id:
+		"hold": line = line % clock(ceilf(a.clock))
+		"fire": line = line % [clock(ceilf(a.clock)), ceili(maxf(a.fire_hp, 0.0) * 100.0)]
+		"seals": line = line % [Data.SEALS - a.seals.size(), Data.SEALS]
+		"race": line = line % [Data.LAPS + 1 - a.laps, Data.LAPS]
+	_text(Vector2(340, 84), line, 18, Color("ffe08a"), 600, HORIZONTAL_ALIGNMENT_CENTER)
+
+## Имя босса во весь экран: полоса раскрывается, держится и гаснет.
+func _intro() -> void:
+	if world.intro_t <= 0.0:
+		return
+	var left := world.intro_t
+	var open := clampf((World.INTRO - left) / 0.3, 0.0, 1.0)
+	var a := clampf(left / 0.5, 0.0, 1.0)
+	var y := 138.0 if Save.big else 122.0   # между полосой здоровья и самим боссом
+	draw_rect(Rect2(0, y, 1280, 92), Color(INK, 0.72 * a * open))
+	for line: float in [y, y + 88.0]:
+		draw_rect(Rect2(640.0 - 640.0 * open, line, 1280.0 * open, 4), Color(GOLD, a))
+	draw_string_outline(font, Vector2(0, y + 56), tr("BOSS_" + world.intro), HORIZONTAL_ALIGNMENT_CENTER, 1280, 44, 10, Color(INK, a * open))
+	draw_string(font, Vector2(0, y + 56), tr("BOSS_" + world.intro), HORIZONTAL_ALIGNMENT_CENTER, 1280, 44, Color(Color("ffe08a"), a * open))
+	draw_string(SMALL, Vector2(0, y + 78), tr("CH_%d" % maxi(world.chapter, 0)), HORIZONTAL_ALIGNMENT_CENTER, 1280, 18, Color(Color("d3b0ff"), a * open))
 
 ## Опыт: тонкая полоса во всю ширину сверху.
 func _xp() -> void:
@@ -275,25 +367,48 @@ func _xp() -> void:
 	# Монета на конце полосы: её заполняет собранное золото.
 	draw_texture_rect(World.GOLD[2], Rect2(clampf(w - 8.0, 2, 1258), 0, 18, 18), false)
 
+func _wide(s: String) -> float:
+	return (font if Save.big else SMALL).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 22 if Save.big else 18).x
+
 func _boss(b: Boss) -> void:
 	var open := b.shield <= 0
-	_bar(Rect2(386, 50, 508, 32), b.hp / b.max_hp, Color("5e1a2b") if open else Color("2e1a52"), Color("e0523f") if open else Color("5b2f8f"), Color("fff0a8") if open else Color("9a5fe0"))
-	draw_rect(Rect2(638, 52, 4, 28), GOLD)
-	_text(Vector2(386, 73), tr("BOSS_" + b.kind), 18, CREAM, 508, HORIZONTAL_ALIGNMENT_CENTER)
-	var tip := tr("BOSS_OPEN") if open else tr("HINT_" + b.kind)
-	var wide := SMALL.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 28.0
-	draw_rect(Rect2(640 - wide / 2, 88, wide, 28), Color(INK, 0.78))
-	_text(Vector2(140, 108), tip, 18, Color("ffe08a") if open else CREAM, 1000, HORIZONTAL_ALIGNMENT_CENTER)
+	_bar(Rect2(386, 24, 508, 32), b.hp / b.max_hp, Color("5e1a2b") if open else Color("2e1a52"), Color("e0523f") if open else Color("5b2f8f"), Color("fff0a8") if open else Color("9a5fe0"))
+	draw_rect(Rect2(638, 26, 4, 28), GOLD)
+	_text(Vector2(386, 47), tr("BOSS_" + b.kind), 18, CREAM, 508, HORIZONTAL_ALIGNMENT_CENTER)
+	# Подсказка висит весь бой: узкая, в две строки, под полосой здоровья.
+	var about := b
+	if world.twin and fmod(world.time, 10.0) > 5.0:
+		about = world.twin   # двое сразу: подсказки по очереди
+	var tip := tr("BOSS_OPEN") if about.shield <= 0 else tr("HINT_" + about.kind)
+	if world.twin:
+		tip = tr("BOSS_" + about.kind) + ". " + tip
+	var px := 22 if Save.big else 18
+	var face: Font = font if Save.big else SMALL
+	var size_of := face.get_multiline_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, 620, px)
+	draw_rect(Rect2(640 - size_of.x / 2 - 14, 64, size_of.x + 28, size_of.y + 10), Color(INK, 0.78))
+	draw_multiline_string(face, Vector2(330, 68 + face.get_ascent(px)), tip, HORIZONTAL_ALIGNMENT_CENTER, 620, px, -1, Color("ffe08a") if about.shield <= 0 else CREAM)
+	if world.twin:
+		# Второй босс: тонкая полоса под первой.
+		var t := world.twin
+		var bare := t.shield <= 0
+		var y := 72.0 + size_of.y
+		_bar(Rect2(436, y, 408, 26), t.hp / t.max_hp, Color("5e1a2b") if bare else Color("2e1a52"), Color("e0523f") if bare else Color("5b2f8f"), Color("fff0a8") if bare else Color("9a5fe0"))
+		_text(Vector2(436, y + 19), tr("BOSS_" + t.kind), 18, CREAM, 408, HORIZONTAL_ALIGNMENT_CENTER)
+		_shroud(t, Vector2(862, y + 13))
 	if world.say_t > 0.0:
 		# Реплика босса: выше способностей, чтобы не закрывать бой.
 		var line := tr(world.say)
-		var room := SMALL.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 36.0
+		var room := _wide(line) + 36.0
 		var a := minf(world.say_t, 1.0)
 		draw_rect(Rect2(640 - room / 2, 568, room, 34), Color(INK, 0.85 * a))
 		draw_rect(Rect2(640 - room / 2, 568, 4, 34), Color(GOLD, a))
-		_text(Vector2(140, 591), line, 18, Color(Color("ffe08a"), a), 1000, HORIZONTAL_ALIGNMENT_CENTER)
-	for i in Boss.SHIELD_MAX:
-		var c := Vector2(912 + i * 22, 66)
+		_text(Vector2(20, 591), line, 18, Color(Color("ffe08a"), a), 1240, HORIZONTAL_ALIGNMENT_CENTER)
+	_shroud(b, Vector2(912, 40))
+
+## Деления покрова ромбами.
+func _shroud(b: Boss, at: Vector2) -> void:
+	for i in b.cap:
+		var c := at + Vector2(i * 22, 0)
 		for k: Array in [[12, INK], [9, Color("9a5fe0") if i < b.shield else Color("3a2d55")], [4, Color("d3b0ff") if i < b.shield else Color("221a33")]]:
 			var s: float = k[0]
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s), c + Vector2(s, 0), c + Vector2(0, s), c + Vector2(-s, 0)]), k[1])

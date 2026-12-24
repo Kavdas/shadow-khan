@@ -11,6 +11,9 @@ func _ready() -> void:
 	var res: Variant = s.call("steamInitEx")
 	if res is Dictionary and int(res.get("status", -1)) == 0:
 		steam = s
+		for id in Save.feats:
+			s.call("setAchievement", id)
+		s.call("storeStats")
 	else:
 		push_warning("Steam не запустился: %s" % str(res))
 
@@ -18,7 +21,8 @@ func _process(_delta: float) -> void:
 	if steam:
 		steam.call("run_callbacks")
 
+## Засчитывает подвиг в летописи, а из неё он попадает и в магазин.
 func unlock(id: String) -> void:
-	if steam:
+	if Chronicle.earn(id) and steam:
 		steam.call("setAchievement", id)
 		steam.call("storeStats")

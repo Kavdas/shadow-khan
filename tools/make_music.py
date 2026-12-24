@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Сочиняет и синтезирует музыку игры: music/menu.ogg, battle.ogg, boss.ogg, deep.ogg.
+"""Сочиняет и синтезирует музыку игры: music/menu.ogg, battle.ogg, boss.ogg, deep.ogg, abyss.ogg и вторые слои *_more.ogg.
 Домбра (струна Карплуса-Стронга), кобыз, горловой гул, барабаны. Хвосты нот заворачиваются в начало, поэтому петля без шва.
 Нужны numpy и gst-launch-1.0 (vorbisenc)."""
 import os, subprocess, tempfile, wave
@@ -133,6 +133,40 @@ def deep():
     for bar in range(0, 24, 4): tr.add(bar * 4, throat(D3 - 12, 16 * tr.beat + 0.4, 1.5), 0.5)
     for b, m, d in [(16, D4, 4), (20, F4, 4), (24, Eb4, 4), (28, A3, 4), (32, A4, 6), (38, G4, 2), (40, F4, 4), (44, D4, 4), (64, D5, 4), (68, C5, 2), (70, A4, 2), (72, G4, 4), (76, Eb4, 4), (80, A4, 4), (84, F4, 4), (88, Eb4, 4), (92, D4, 4)]: tr.add(b, kobyz(m, d * tr.beat, 4.8), 0.3, 0.35)
     tr.echo(0.67, 0.18); tr.save("deep", 0.2)
+def more(name, bpm, triplet):
+    """Второй слой той же длины такта: барабаны и низкая струна. Вступает, когда орда большая."""
+    tr = Track(bpm, 8); step = 1 / 3 if triplet else 0.25
+    for bar in range(8):
+        for i in range(12 if triplet else 16):
+            b = bar * 4 + i * step; strong = i % (3 if triplet else 4) == 0
+            tr.add(b, RIM if i % 2 else TOM, 0.5 if strong else 0.2, 0.35 if i % 2 else -0.35)
+        for q in range(4): tr.add(bar * 4 + q, KICK, 0.9); tr.add(bar * 4 + q, pluck(D3 - 12, 0.5, 0.6), 0.6)
+        for q in (1, 3): tr.add(bar * 4 + q, drum(190, 70, 0.4, 1.4), 0.7)
+        if bar % 4 == 3:
+            for k in range(8): tr.add(bar * 4 + 2 + k * 0.25, TOM, 0.4 + k * 0.07, -0.5 + k * 0.14)
+    for bar in (0, 4): tr.add(bar * 4, throat(D3 - 12, 16 * tr.beat, 3), 0.3)
+    tr.save(name, 0.13)
+def battle_more(): more("battle_more", 134, False)
+def deep_more(): more("deep_more", 122, True)
+def abyss_more(): more("abyss_more", 142, False)
+
+def abyss():
+    """Третий акт, обитель теней: быстрый неровный шаг, полутоны, хор гула и плач кобыза."""
+    tr = Track(142, 24); Eb4 = 63; Ab4 = 68; Bb4 = 70; Cs4 = 61
+    A = [[D4, Eb4, D4, A3], [D4, Eb4, F4, Eb4], [D4, Eb4, D4, Cs4], [D4, A3, Bb4 - 12, A3]]
+    B = [[A4, Ab4, A4, F4], [Eb4, F4, Eb4, D4], [Bb4, A4, Ab4, F4], [Eb4, D4, Cs4, D4]]
+    for bar, notes in enumerate(A + B + A + A + B + B):
+        low = [D3, D3, 51, 49][bar % 4]
+        for q, m in enumerate(notes):
+            for o, v in ((0, 1.0), (0.25, 0.45), (0.5, 0.65), (0.75, 0.45)):
+                if (q, o) != (3, 0.75): dombra(tr, bar * 4 + q + o, m, 0.3, 0.42 * v, -0.3 + 0.2 * (q % 2), low if o == 0 else None, 0.85)
+        for b in (0, 0.75, 1.5, 2.5, 3.25): tr.add(bar * 4 + b, pluck(low - 12, 0.6, 0.5), 0.75)
+        for b, x, v in [(0, KICK, 1.1), (0.75, KICK, 0.7), (1.5, KICK, 0.9), (2.5, KICK, 0.8), (1, TOM, 0.6), (3, TOM, 0.8), (3.5, RIM, 0.5)]: tr.add(bar * 4 + b, x, v * 0.8, 0.2 if x is TOM else 0)
+        if bar >= 4:
+            for k in range(8): tr.add(bar * 4 + k * 0.5, shaker(), 0.17 if k % 2 else 0.1, 0.45)
+    for bar in range(0, 24, 4): tr.add(bar * 4, throat(D3 - 12, 16 * tr.beat + 0.4, 2.5), 0.55); tr.add(bar * 4 + 8, throat(A3 - 12, 8 * tr.beat, 1), 0.28, 0.3)
+    for b, m, d in [(16, A4, 3), (19, Bb4, 1), (20, Ab4, 4), (24, F4, 3), (27, Eb4, 1), (28, D4, 4), (48, D5, 4), (52, 75, 2), (54, D5, 2), (56, Bb4, 4), (60, A4, 4), (64, 77, 3), (67, 75, 1), (68, D5, 4), (72, Bb4, 2), (74, Ab4, 2), (76, A4, 4), (80, D5, 4), (84, Bb4, 4), (88, Eb4, 4), (92, D4, 4)]: tr.add(b, kobyz(m, d * tr.beat, 6.8), 0.3, 0.3)
+    tr.echo(0.75, 0.2); tr.save("abyss", 0.2)
 import sys
 # Без имён пишет всё, с именами только их: make_music.py deep
-for piece in sys.argv[1:] or ["menu", "battle", "boss", "deep"]: globals()[piece]()
+for piece in sys.argv[1:] or ["menu", "battle", "boss", "deep", "abyss", "battle_more", "deep_more", "abyss_more"]: globals()[piece]()

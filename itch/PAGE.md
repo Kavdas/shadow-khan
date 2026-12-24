@@ -55,10 +55,14 @@
 > Shadow Khan is a horde survival roguelite where you actively cast your abilities and combine them. Hold out through the night, gather gold, level up and break the shroud of the boss waiting at the end.
 >
 > - 9 chapters, each with its own land, horde and boss: from a giant wolf to a seven-headed witch
-> - 6 heroes, each with a unique weapon and abilities, unlocked with the gold you bring back
-> - 12 abilities that change each other: fire storms, burning arrow rain, ice explosions. Upgrade one to level 5 and it becomes a super ability
-> - 12 items from chests: find both halves of a pair and they merge into a legendary one
+> - 7 heroes, each with a unique weapon and abilities, unlocked with the gold you bring back
+> - 14 abilities that change each other: fire storms, burning arrow rain, ice explosions. Upgrade one to level 5 and it becomes a super ability
+> - 16 items from chests: find both halves of a pair and they merge into a legendary one
 > - 22 rewards of three rarities and 7 permanent upgrades in your yurt
+> - Every night is different: runes, shrines, a black trader, cursed barrows, captives and beast lairs
+> - Oaths: make the night harder for more gold
+> - A daily trial, hero mastery with new looks, and a chronicle of 65 feats
+> - The Ascent: a mountain of 12 short tiers with a choice of road after each, and ten stages of difficulty
 > - Endless night mode with a best time to beat
 > - Mouse, WASD or arrow keys. On arrows the abilities aim themselves, so you can play with no mouse at all
 > - English and Russian
@@ -84,16 +88,84 @@
 > «Хан Теней» это выживание в орде, где способности применяешь ты сам и складываешь их в комбо. Продержись ночь, собирай золото, расти в уровне и сорви покров с босса.
 >
 > - 9 глав со своей землёй, ордой и боссом: от огромного волка до семиголовой Жалмауыз Кемпир
-> - 6 персонажей, у каждого своё оружие и свои способности, открываются за золото
-> - 12 способностей, которые меняют друг друга. На 5 уровне способность становится супер-версией
-> - 12 предметов из сундуков: две половины пары соединяются в легендарный предмет
+> - 7 персонажей, у каждого своё оружие и свои способности, открываются за золото
+> - 14 способностей, которые меняют друг друга. На 5 уровне способность становится супер-версией
+> - 16 предметов из сундуков: две половины пары соединяются в легендарный предмет
 > - 22 награды трёх редкостей и 7 постоянных улучшений в юрте
+> - Каждая ночь другая: руны, святилища, чёрный торговец, проклятые курганы, пленные воины и логова зверей
+> - Клятвы: сделай ночь труднее и получи больше золота
+> - Испытание дня, мастерство героев с новыми обликами и летопись из 65 подвигов
 > - Режим «Бесконечная ночь» с рекордом по времени
 > - Мышь, WASD или стрелки: на стрелках способности целятся сами, мышь не нужна
 >
 > **Напиши в комментариях:** до какой главы дошёл, какая способность любимая, а какую ни разу не взял, и захотелось ли сыграть ещё раз.
 >
 > **Об ИИ:** код, графика, музыка, звуки и тексты прототипа сделаны с помощью генеративного ИИ. Идеи, проверка в игре и решения мои.
+
+## Записи в блоге
+
+**0.18 The kobyz player**
+
+> A new hero, and new ways to fight.
+>
+> - Kobyzshy plays a bowed kobyz: the sound flies through enemies and every fourth note raises a spirit that fights for you
+> - Call of the wolves: two spirit wolves hunt beside you. Run them through fire and they carry it to the enemy
+> - Ancestors' shield: soaks up blows, then bursts. It can take in fire, ice and lightning too
+> - Seven new combos, four new items and two legendary ones
+> - The magpie steals your gold off the ground. Bring her down to get it back
+> - Zheztyrnak, the copper-clawed woman of Kazakh tales, leaps at you and gets her claws stuck
+> - Lairs now hide a bear, a boar, a great eagle or a one-eyed giant
+>
+> Which lair beast got you?
+
+**0.17 The Ascent**
+
+> A new mode for those who have cleared chapter three: a mountain of 12 short tiers, about 15 minutes a run.
+>
+> - Every tier has its own task: hold out, hunt a leader, guard a fire, gather seals under falling rocks, outrun a wall of shades
+> - After each tier, pick one of two roads. You see the task, the reward and the danger. The dangerous road pays double
+> - A halt gives you one thing only: rest, a trader or an upgrade
+> - Two bosses at once wait at the summit
+> - Ten stages, each one adds a new complication
+> - Boss duels moved to a bigger arena in the middle of the land, and the camera now follows you and the boss
+>
+> Which stage stopped you?
+
+**0.16 Every hit lands**
+
+> This update is about how the fight feels.
+>
+> - Rocks, trees and ruins on all nine lands. Walk around them, or throw an enemy into one
+> - Weather: snow over the barrows, sparks in the copper mountains, fog on the dead lake
+> - Heroes and foes wind up and strike, enemies fall apart into pixels, and bosses get a proper entrance and a proper end
+> - A sound for every weapon, a voice for every boss, and a new theme for the third act
+> - Danger zones are always drawn on top, damage numbers add up instead of covering the crowd
+> - New settings: damage numbers, flash brightness, large battle text
+>
+> Which boss sounds the scariest?
+
+**0.15 Reasons to come back**
+
+> The steppe now remembers what you did.
+>
+> - Chronicle: 55 feats with one-time rewards, every foe with a tip on how to beat it, and all 24 combos. The ones you have not found show which abilities they need
+> - Three tasks at any time, no timers
+> - Daily trial: one hero, kit and three oaths for everyone, new every day
+> - Hero mastery: ten ranks that open two new looks and other starting abilities, never raw power
+> - After each run you can see what dealt your damage and who got you
+>
+> Which combo was the last one you were missing?
+
+**0.14 The night is never the same**
+
+> The map used to be empty. Now there is a reason to leave your safe corner.
+>
+> - A rune lights up every 90 seconds: double damage, speed, shade, no cooldowns or gold. You have 25 seconds to reach it
+> - Two or three places appear each night: a shrine to hold, a black trader, a cursed barrow with a gift and a price, a caged warrior, a beast's lair and a campfire
+> - The order of ambushes and chieftains changes from run to run
+> - After chapter 3 you can swear up to three oaths: a harder night for more gold
+>
+> Which place did you walk to first, and which one did you avoid?
 
 ## Сообщение знакомым
 

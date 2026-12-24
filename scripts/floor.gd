@@ -33,6 +33,17 @@ static func radial(inner: Color, outer: Color, steps := 24) -> GradientTexture2D
 	t.height = 256
 	return t
 
+## Факелы, которые горят сейчас. На поединке те, что внутри, переходят на углы круга.
+var torches: Array[Vector2] = TORCHES
+
+func fence(r: Rect2) -> void:
+	torches = TORCHES
+	if r.has_area():
+		torches = TORCHES.filter(func(at: Vector2) -> bool: return not r.grow(60.0).has_point(at))
+		var o := r.grow(-34.0)
+		torches.append_array([o.position, Vector2(o.end.x, o.position.y), Vector2(o.position.x, o.end.y), o.end] as Array[Vector2])
+	queue_redraw()
+
 func _init(chapter := 0) -> void:
 	texture = TEX[chapter]
 	centered = false
@@ -41,5 +52,5 @@ func _init(chapter := 0) -> void:
 	z_index = -10
 
 func _draw() -> void:
-	for at in TORCHES:
+	for at in torches:
 		draw_texture(TORCH, (at - position) / 2.0 - Vector2(7, 9))

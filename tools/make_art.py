@@ -261,7 +261,30 @@ BARYS = """
 .....CCDCCCuDCCB.wu.
 .....BCDCCCCDCBBwwu.
 .....BBBB..BBBBwwu..""".strip("\n").split("\n")
-for rows, name, lg in ((AISULU, "aisulu", "xyz"), (BAKSY, "baksy", "56z"), (BATYR, "batyr", "5uv"), (OTSHY, "otshy", "xyz"), (BARYS, "barys", "5BC")):
+KOBYZ = """
+....................
+......w......w......
+......vw....wv......
+......vwwwwwwv......
+.....vwwuwwuwwv.....
+.....vwcwwwwcwv.....
+.....vwkcwwckwv.....
+.....uvwwaawwvu.....
+.....uvvwaawvvu.....
+.....8bbccccbb8.....
+.....8qrrrrrrq8.....
+.....8qrkrrkrq8.....
+.....8qrrrrrrq8.....
+.....98qrffrq89.....
+....w899qrrq998w....
+...w98999cc99989w...
+...v8999bccb9998v...
+...u899990099998u...
+...qr8abbccbba8rq...
+....88999009998.....
+....w899900999w.....
+....vw8w9ww98wv.....""".strip("\n").split("\n")
+for rows, name, lg in ((AISULU, "aisulu", "xyz"), (BAKSY, "baksy", "56z"), (BATYR, "batyr", "5uv"), (OTSHY, "otshy", "xyz"), (BARYS, "barys", "5BC"), (KOBYZ, "kobyz", "xyz")):
     assert all(len(r) == 20 for r in rows) and len(rows) == 22, name
     walker(rows, "hero_" + name, legs(*lg))
 walker(RAIDER, "raider", legs("5", "6", "u"))
@@ -619,7 +642,7 @@ def shadow(src, name):
                 if not o.getpixel((x, y))[3] and any(0 <= x + a < o.width and 0 <= y + b < o.height and o.getpixel((x + a, y + b))[3] for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))): rim.putpixel((x, y), PAL["o"])
         ims.append(rim)
     sheet(ims, name)
-for src, name in (("hero", "bow"), ("hero_aisulu", "knives"), ("hero_baksy", "staff"), ("hero_batyr", "mace"), ("hero_otshy", "pot"), ("hero_barys", "claws")): shadow(src, "shadow_" + name)
+for src, name in (("hero", "bow"), ("hero_aisulu", "knives"), ("hero_baksy", "staff"), ("hero_batyr", "mace"), ("hero_otshy", "pot"), ("hero_barys", "claws"), ("hero_kobyz", "kobyz")): shadow(src, "shadow_" + name)
 
 def kempir(step, kneel=0, heads=7):
     p = Pen(100, 86); b = [0, 1, 0, -1][step] + kneel; w = [0, 1, 0, -1][step]
@@ -702,6 +725,29 @@ save(outline(ascii_img(["..............oo...", "............bnddo..", "zyzzcyzzz
 save(outline(ascii_img(["............w.w..", "...........vwwvv.", "..........vwwwwuv", "yzcbzyzzybcwwvvuu", "yycbyyyyybcvvuu5u", "..........uvuu55v", "...........uuu5u.", "............v.v.."])), "w_mace")
 save(outline(ascii_img(["...g.d...", "..gdgcg..", "...fcf...", "..bcccb..", ".yrcfcqy.", "zrqffgfqy", "zrrqqqqyy", ".zrqqqyx.", "..zyyyx.."])), "w_pot")
 save(outline(ascii_img([".....vvww..", "...vww...w.", "abvv.......", "zzb........", "zzbvvwwww..", "yzc......ww", "yyb........", "yybuvvww...", "abuu....ww.", "...uuv.....", ".....uvvw.."])), "w_claws")
+
+save(outline(ascii_img(["...........vv....w.", "..........vccv..wvw", "zyzzzzzzzzaccazvwu.", "yyvvvvvvvvvccvvvwuu", "zyzzzzzzzzaccazvwu.", "..........vccv..wvw", "...........vv....w."])), "w_kobyz")
+
+# ---------- Призванные духи: один ряд, без кадров вспышки ----------
+def ghostly(im, tones):
+    r = new(*im.size)
+    for y in range(im.height):
+        for x in range(im.width):
+            q = im.getpixel((x, y))
+            if q[3]: l = (q[0] * 0.3 + q[1] * 0.6 + q[2] * 0.1) / 255; r.putpixel((x, y), PAL["A"] if q == PAL["k"] else PAL[tones[min(len(tones) - 1, int(l * 1.25 * len(tones)))]])
+    return r
+def row(frames, n):
+    r = new(frames[0].width * len(frames), frames[0].height)
+    for i, q in enumerate(frames): r.paste(q, (i * q.width, 0))
+    save(r, n)
+row([ghostly(wolf(i), "B1122w") for i in range(4)], "spirit_wolf")
+def aruaq(i):
+    p = Pen(24, 28); s = [0, 1, 0, -1][i]
+    for x, h in ((7, 24), (11, 27), (15, 25)): p.line([(x, 17), (x + s, h)], "i" if x != 11 else "j", 2)
+    lit(p, [(6, 12), (17, 12), (19, 20), (12, 24), (4, 20)], "hiij", 22, 2); p.ball(11, 8, 5, 5, "ijjw"); p.poly([(6, 7), (11, 0), (16, 7)], "i"); p.line([(6, 7), (16, 7)], "w"); p.dot(11, 1, "w")
+    p.dot(10, 9, "3"); p.dot(13, 9, "3"); p.line([(17, 15), (23, 9 + s)], "j"); p.line([(19, 12 + s), (23, 6 + s)], "w", 2); p.line([(6, 14), (2, 18 - s)], "j", 2)
+    return outline(p.im, "h")
+row([aruaq(i) for i in range(4)], "spirit_ghost")
 
 # ---------- Огонь: 6 кадров, языки с ядром ----------
 def fire(w, h, n=6):
@@ -826,12 +872,31 @@ for g in GROUNDS: ground(g)
 
 # ---------- Значки ----------
 RAMP = [("abcd", "c"), ("efgc", "g"), ("hijw", "j"), ("lmno", "n"), ("l12w", "2"), ("5uvw", "v"), ("89 0w".replace(" ", ""), "0"), ("emow", "o")]
+def drawn_icons():
+    """Значки, нарисованные кодом: сюжет в клетке 24x24."""
+    o = {}
+    p = Pen(24, 24); p.poly([(2, 9), (4, 2), (8, 6), (13, 5), (18, 9), (23, 13), (22, 17), (15, 18), (13, 22), (5, 21), (3, 15)], "1"); p.poly([(4, 2), (8, 6), (13, 5), (18, 9), (12, 10), (6, 11)], "2"); p.line([(5, 4), (7, 8)], "w"); p.dot(12, 11, "c"); p.dot(13, 11, "d"); p.line([(16, 16), (21, 16)], "k"); p.dot(22, 13, "k"); p.dot(18, 17, "w"); p.dot(20, 17, "w"); p.line([(5, 14), (8, 19)], "B"); p.line([(9, 15), (11, 20)], "B"); o["call"] = p.im
+    p = Pen(24, 24); p.ball(12, 12, 11, 11, "abcc"); p.ball(12, 12, 8, 8, "efgg"); p.d.ellipse([4, 4, 20, 20], outline=PAL["d"]); p.line([(12, 6), (12, 18)], "c", 2); p.line([(6, 12), (18, 12)], "c", 2); p.ball(12, 12, 3, 3, "bcdw"); o["ward"] = p.im
+    p = Pen(24, 24); p.poly([(1, 8), (7, 3), (9, 10), (13, 14), (19, 15), (23, 12), (22, 18), (15, 21), (8, 18), (4, 13)], "z"); p.line([(7, 4), (9, 10), (13, 14), (19, 15), (22, 13)], "r", 2); p.poly([(1, 8), (7, 3), (8, 7), (4, 11)], "c"); p.line([(1, 8), (7, 3)], "d"); p.line([(13, 14), (14, 20)], "c", 2); p.line([(19, 15), (20, 19)], "c", 2); p.line([(9, 18), (14, 23), (19, 20)], "f"); o["horn"] = p.im
+    p = Pen(24, 24); p.shade([(3, 2), (12, 0), (21, 2), (22, 12), (18, 19), (12, 23), (6, 19), (2, 12)], "56uv", 22, 1); p.line([(3, 2), (12, 0), (21, 2), (22, 12), (18, 19), (12, 23), (6, 19), (2, 12), (3, 2)], "b", 2); p.line([(12, 3), (12, 20)], "b"); p.line([(5, 10), (19, 10)], "b"); p.ball(12, 10, 4, 4, "abcd"); p.dot(7, 6, "w"); p.dot(17, 6, "v"); o["buckler"] = p.im
+    p = Pen(24, 24); p.ball(12, 15, 9, 8, "xyzq"); p.shade([(9, 3), (15, 3), (16, 9), (8, 9)], "xyz", 16, 8); p.line([(8, 3), (16, 3)], "c", 2); p.line([(8, 9), (16, 9)], "f", 2); p.line([(18, 10), (22, 5), (15, 2)], "a"); p.ball(12, 16, 4, 4, "vwww"); p.dot(8, 13, "r"); o["flask"] = p.im
+    p = Pen(24, 24); p.d.arc([1, 3, 15, 19], 40, 320, fill=PAL["u"], width=3); p.d.arc([1, 3, 15, 19], 150, 300, fill=PAL["w"], width=1); p.line([(1, 11), (0, 11)], "v"); p.line([(13, 5), (17, 5)], "b", 2); p.line([(13, 17), (17, 17)], "b", 2); p.im = p.im.transpose(Image.FLIP_LEFT_RIGHT); p.d = ImageDraw.Draw(p.im)
+    p.ball(5, 11, 3.4, 3.4, "abcd")
+    for q in ((5, 5), (0, 11), (5, 17), (1, 7), (1, 15)): p.line([(5, 11), q], "c")
+    p.dot(5, 11, "w"); o["spur"] = p.im
+    p = Pen(24, 24); p.line([(5, 0), (5, 23)], "z", 2); p.line([(4, 0), (4, 23)], "r"); p.shade([(7, 2), (22, 3), (18, 8), (22, 13), (7, 14)], "efgg", 24, 5); p.line([(7, 2), (22, 3)], "c"); p.line([(7, 14), (22, 13)], "c"); p.ball(12, 8, 3.5, 3.5, "bcdd"); p.dot(12, 8, "f"); p.ball(5, 1, 2, 2, "cd"); p.line([(7, 16), (12, 19)], "f"); p.line([(7, 18), (10, 22)], "f"); o["clan"] = p.im
+    p = Pen(24, 24); p.poly([(7, 23), (8, 14), (11, 8), (16, 3), (18, 0), (19, 4), (22, 9), (23, 13), (20, 15), (16, 12), (15, 17), (18, 23)], "v"); p.poly([(11, 8), (16, 3), (18, 4), (15, 9), (12, 16), (12, 23), (7, 23), (8, 14)], "w"); p.dot(18, 8, "k"); p.dot(22, 12, "k"); p.line([(16, 2), (9, 7), (6, 14), (5, 21)], "c", 2); p.poly([(8, 13), (0, 7), (1, 13), (0, 16), (3, 18), (8, 19)], "2"); p.line([(0, 7), (8, 13)], "w"); p.line([(1, 13), (8, 16)], "1"); o["tulpar"] = p.im
+    return o
 def icons():
-    raw = Image.open(f"{ROOT}/tools/icons_raw.png").convert("RGBA"); ids = open(f"{ROOT}/tools/icons.txt").read().split()
+    raw = Image.open(f"{ROOT}/tools/icons_raw.png").convert("RGBA"); ids = open(f"{ROOT}/tools/icons.txt").read().split(); mine = drawn_icons()
     special = {"hook": "abcd", "wall": "efgc", "push": "hijw", "frost": "l12w", "chain": "lnow", "tornado": "hijw", "drum": "aqgr", "rain": "8900", "idol": "5uvw", "swap": "emow", "mark": "efgw", "dash": "abcd",
         "mirror": "l12w", "hourglass": "abcd", "flint": "efgc", "shard": "h12w", "string": "abcd", "bone": "uvww", "cloak": "hijw", "bell": "abcd", "bowl": "efgr", "fang": "uvww", "staff": "yzrd", "stone": "5uvw",
         "eye": "mnow", "storm": "1gcd", "tengri": "12dw", "samruk": "fgcd", "wolf": "efgw", "crown": "abcd"}
-    out = new(26 * len(ids), 26)
+    # Порядок как в scripts/icons.gd: способности, награды, предметы, легендарные.
+    order = list(ids)
+    for n, before in (("call", "power"), ("ward", "power"), ("horn", "eye"), ("buckler", "eye"), ("flask", "eye"), ("spur", "eye")): order.insert(order.index(before), n)
+    order += ["clan", "tulpar"]; out = new(26 * len(order), 26)
+    for n in mine: out.paste(outline(mine[n]), (order.index(n) * 26, 0))
     for i, n in enumerate(ids):
         im = raw.crop((i * 24, 0, i * 24 + 24, 24)); r = new(24, 24); mean = [0, 0, 0]; k = 0
         for q in list(im.convert("RGBA").tobytes()[j:j + 4] for j in range(0, 24 * 24 * 4, 4)):
@@ -845,7 +910,7 @@ def icons():
                     t = 3 if up else 1 if dn else 2
                     if y > 15 and t == 2 and bay(x, y) < (y - 14) / 9: t = 1
                     r.putpixel((x, y), PAL["k" if sum(im.getpixel((x, y))[:3]) < 130 else tones[t]])
-        out.paste(outline(r), (i * 26, 0))
+        out.paste(outline(r), (order.index(n) * 26, 0))
     out.save(f"{OUT}/icons.png")
 icons()
 
@@ -1161,3 +1226,285 @@ d.ellipse([5, 5, 58, 58], fill=PAL["b"], outline=PAL["k"]); d.ellipse([8, 8, 55,
 for i in range(20):
     a = i / 20 * math.tau; d.polygon([(31.5 + math.cos(a + o) * r, 31.5 + math.sin(a + o) * r) for o, r in ((-0.1, 23), (0.1, 23), (0, 18))], fill=PAL["a"])
 ic.paste(k, (6, 24), k); d.rectangle([0, 0, 63, 63], outline=PAL["k"]); d.rectangle([1, 1, 62, 62], outline=PAL["b"]); big(ic, "icon", 4)
+
+# ---------- Руны, места на карте и зверь из логова ----------
+def rune(tones, sign):
+    p = Pen(18, 24); p.shade([(3, 23), (1, 14), (2, 5), (7, 1), (12, 1), (16, 6), (17, 15), (15, 23)], "k556", 0, 18); p.line([(3, 6), (7, 2), (11, 2)], "v")
+    q = ascii_img(sign); o = outline(q, tones[0]); m = new(*o.size)
+    for y in range(o.height):
+        for x in range(o.width):
+            c = o.getpixel((x, y))
+            if c[3]: m.putpixel((x, y), PAL[tones[0]] if c == PAL[tones[0]] else PAL[tones[3 if y < o.height // 2 else 2]])
+    p.im.paste(m, (9 - m.width // 2, 13 - m.height // 2), m); return outline(p.im)
+SIGNS = [("efgg", ["w...w", ".w.w.", "..w..", ".w.w.", "w...w", ".www.", "..w.."]), ("hijw", [".www.", "....w", "wwww.", ".....", "wwwww", "....w", ".www."]),
+    ("lmno", ["..w..", ".www.", "ww.ww", "w...w", "ww.ww", ".www.", "..w.."]), ("l12w", ["..w..", "..w..", "w.w.w", ".www.", "w.w.w", "..w..", "..w.."]), ("abcd", [".www.", "w...w", "w.w.w", "w...w", ".www.", "..w..", ".www."])]
+rs = [rune(t, s) for t, s in SIGNS]; r = new(rs[0].width * 5, rs[0].height)
+for i, q in enumerate(rs): r.paste(q, (i * q.width, 0))
+save(r, "rune")
+
+MARK = [["...c...", "..cdc..", "..bcb..", "..bcb..", "..bcb..", ".abbba.", "aaaaaaa"], ["..b.b..", "...z...", "..yzy..", ".yzczy.", "yzcdczy", "yzzczzy", ".yyyyy."],
+    [".wwwww.", "wwwwwww", "wgwwwgw", "wwwkwww", ".wwwww.", ".wkwkw.", ".w.w.w."], ["zzzzzzz", "z.jjj.z", "z.jjj.z", "z..j..z", "z.jjj.z", "z.jjj.z", "zzzzzzz"],
+    [".z...z.", "zz.z.zz", "zz.z.zz", "...z...", "..zzz..", ".zzzzz.", ".zz.zz."], ["...g...", "..gg...", "..gcg..", ".gcdcg.", ".gcddg.", "..cdc..", "yy.y.yy"]]
+r = new(9 * 6, 9)
+for i, q in enumerate(MARK): r.paste(outline(ascii_img(q)), (i * 9, 0))
+save(r, "marks")
+
+# ---------- Восхождение: печать на камне и значки задач ----------
+save(outline(ascii_img(["....vwwv....", "..vwwwwwwv..", ".vwwvccvwwu.", ".vwvcddcvwu.", "vwvcdggdcvwu", "vwcddggddcwu", "vwvcdggdcvwu", ".vwvcddcvuu.", ".vwwvccvwuu.", ".uvwwwwwwu5.", ".uvwbwwbwu5.", ".uvwwbbwwu5.", ".uuvwwwwuu5.", "5uuuvvuuu55.", ".5555555555."])), "seal")
+TASK = [
+    ["....ccccccc....", "..ccbbbbbbbcc..", ".cb.........bc.", ".cb..jjjjj..bc.", ".cb.jjjwjjj.bc.", ".cb.jjjwjjj.bc.", ".cb.jjwwwjj.bc.", ".cb.jjjwjjj.bc.", ".cb.ijjwjji.bc.", ".cb..ijjji..bc.", ".cb...iji...bc.", "..cb...i...bc..", "...ccb...bcc...", ".....ccbcc.....", ".......c......."],
+    ["c......c......c", "cc....ccc....cc", "cdc..cdddc..cdc", "cddccddgddccddc", ".cddddgggddddc.", ".cbbbbbgbbbbbc.", "..wwwwwwwwwww..", ".wwwwwwwwwwwww.", ".wwgggwwwgggww.", ".wwgkgwwwgkgww.", ".wwwwwwkwwwwww.", "..wwwwkkkwwww..", "...wwwwwwwww...", "...wkwkwkwkw...", "....w.w.w.w...."],
+    [".......g.......", "......gg.......", "......ggg......", "...g.ggcgg.....", "...gggcccgg.g..", "..ggcccdccggg..", "..gccddddccgg..", "..gcddwwddccg..", "..gcdwwwwddcg..", "...gcdwwwdcg...", "....gccddcg....", ".yy..gccgg..yy.", "..zzyy...yyzz..", "....zzyyyzz....", "..yyzz...zzyy.."],
+    ["......vwv......", "....vwwwwwv....", "...vwwcccwwu...", "..vwwcdddcwwu..", "..vwcddgddcwu..", "..vwcdgggdcwu..", "..vwcddgddcwu..", "..vwwcdddcwwu..", "...vwwcccwwu...", "g..uvwwwwwu5..g", "gg..uvvvvu5..gg", ".gg.........gg.", "..gg.g...g.gg..", "...ggg...ggg...", ".....g...g....."],
+    ["n..n...........", "nn.nn..........", "ononon....ww...", "mnonon....ww...", "nonono..wwww...", "ononon.w.www...", "nnonon...wwww..", "ononon...ww..w.", "nonono...www...", "mnonon..w..w...", "ononon.ww..ww..", "nonono.w....w..", "mnonom......ww.", "mmnmnm.........", "mmmmmm........."],
+    ["b.............b", "bc...ccccc...cb", "bcb.cdddddc.bcb", ".bcbbbbbbbbbcb.", "..bnnnnnnnnnb..", "..nnnnnnnnnnn..", "..nmmmmmmmmmn..", "..ndddmmmdddn..", "..nmddmmmddmn..", "..nmmmmmmmmmn..", "...nmmwwwmmn...", "...nmwmwmwmn...", "....nmmmmmn....", ".....nnnnn.....", "......nnn......"],
+    ["b.....b.b.....b", "bc...cb.bc...cb", ".bcccb...bcccb.", ".nnnnn...ggggg.", "nnnnnnn.ggggggg", "nddmddn.gddeddg", "nmdmdmn.gedeedg", "nmmmmmn.geeeeeg", ".nmwmn...geweg.", "..nnn.....ggg..", "....w.....w....", ".....w...w.....", "......w.w......", "....cc.w.cc....", "....c.w.w.c...."]]
+r = new(17 * 7, 17)
+for i, q in enumerate(TASK): r.paste(outline(ascii_img(q)), (i * 17, 0))
+save(r, "tasks")
+
+def slab(p, x, y, w, h, tones="56uuv"): p.shade([(x, y + h), (x + 1, y + 4), (x + w * 0.3, y), (x + w * 0.75, y + 1), (x + w, y + 5), (x + w, y + h)], tones, x - 1, x + w + 1)
+def p_shrine():
+    p = Pen(70, 58); p.shade([(4, 52), (14, 45), (56, 45), (66, 52), (56, 57), (14, 57)], "56uuv", 0, 74); p.line([(6, 52), (64, 52)], "5")
+    slab(p, 8, 22, 12, 28); slab(p, 50, 22, 12, 28); slab(p, 26, 4, 18, 46)
+    for x in (14, 56): p.line([(x - 3, 29), (x - 1, 29)], "c"); p.line([(x + 1, 29), (x + 3, 29)], "c"); p.line([(x, 29), (x, 33)], "5"); p.line([(x - 2, 37), (x + 2, 37)], "5")
+    p.ball(35, 14, 6, 6, "abcd"); p.ball(35, 14, 3, 3, "efg"); spiral(p.d, 31, 29, 4, 0, 1, "c"); spiral(p.d, 39, 29, 4, math.pi, -1, "c"); p.line([(35, 22), (35, 44)], "b")
+    p.shade([(24, 44), (46, 44), (43, 51), (27, 51)], "abcd", 22, 48); p.line([(27, 47), (43, 47)], "f")
+    for x, y in ((9, 26), (60, 40), (28, 10), (43, 38)): p.dot(x, y, "9"); p.dot(x + 1, y, "8")
+    return outline(p.im)
+save(p_shrine(), "place_shrine")
+def p_trader():
+    p = Pen(76, 56); p.shade([(6, 48), (12, 22), (34, 4), (56, 22), (62, 48)], "5l66", 2, 70); p.poly([(26, 48), (34, 18), (42, 48)], "k"); p.poly([(26, 48), (34, 18), (30, 48)], "e")
+    for x in (12, 20, 48, 56): p.line([(34, 5), (x, 47)], "l")
+    p.line([(11, 23), (57, 23)], "b", 2); p.line([(6, 48), (62, 48)], "b", 2)
+    for x in range(14, 56, 5): p.poly([(x, 25), (x + 4, 25), (x + 2, 29)], "f")
+    p.line([(34, 0), (34, 6)], "z", 2); p.poly([(35, 0), (43, 2), (35, 4)], "f")
+    p.poly([(38, 55), (44, 45), (74, 45), (72, 55)], "e"); p.line([(40, 54), (71, 54)], "c"); p.line([(45, 46), (73, 46)], "f")
+    for x, t in ((48, "abcd"), (57, "hijj"), (66, "abcd")): p.ball(x, 47, 3.6, 4.4, t); p.line([(x - 1, 42), (x + 1, 42)], "d")
+    im = ascii_img(BAKSY, 20); im = im.crop((0, 0, 20, 22)); q = recolored(im, {"n": "6", "m": "5", "o": "7"}); p.im.paste(q, (24, 27), q)
+    p.line([(66, 20), (66, 43)], "y", 2); p.line([(60, 20), (67, 20)], "y"); p.ball(60, 25, 3, 4, "bcdd"); p.line([(58, 21), (62, 21)], "a"); return outline(p.im)
+def recolored(im, m):
+    r = im.copy(); t = {PAL[a]: PAL[b] for a, b in m.items()}
+    for y in range(r.height):
+        for x in range(r.width):
+            c = r.getpixel((x, y))
+            if c in t: r.putpixel((x, y), t[c])
+    return r
+save(p_trader(), "place_trader")
+def p_barrow():
+    p = Pen(78, 50); p.ball(39, 46, 37, 32, "TUVVu"); p.d.rectangle([0, 47, 78, 50], fill=CLEAR)
+    for pts in ([(20, 24), (26, 32), (22, 40)], [(58, 26), (52, 34), (58, 42)], [(30, 18), (34, 24)], [(46, 18), (43, 24)]): p.line(pts, "f", 2); p.line(pts, "g")
+    p.poly([(29, 46), (31, 30), (39, 25), (47, 30), (49, 46)], "k"); p.line([(29, 46), (31, 30), (39, 25), (47, 30), (49, 46)], "u", 2)
+    p.dot(36, 37, "g"); p.dot(37, 37, "g"); p.dot(42, 37, "g"); p.dot(43, 37, "g")
+    for x, h in ((9, 16), (69, 18)):
+        p.line([(x, 46), (x, 46 - h)], "y", 2); p.ball(x + 0.5, 44 - h, 4.5, 4.2, "uvww"); p.dot(x - 1, 44 - h, "k"); p.dot(x + 2, 44 - h, "k"); p.line([(x - 1, 48 - h), (x + 2, 48 - h)], "v")
+        for s in (-1, 1): p.line([(x + s * 4, 42 - h), (x + s * 7, 38 - h)], "v")
+    return outline(p.im)
+save(p_barrow(), "place_barrow")
+def p_captive():
+    p = Pen(40, 44); p.shade([(4, 40), (36, 40), (38, 43), (2, 43)], "xyz", 0, 40); q = ascii_img(HERO, 20); q = recolored(q, {"j": "z", "i": "y", "h": "x", "c": "z"}); p.im.paste(q, (10, 17), q)
+    for x in range(4, 37, 8): p.line([(x, 8), (x, 41)], "z", 2); p.line([(x + 1, 9), (x + 1, 40)], "y")
+    for y in (8, 25): p.line([(3, y), (37, y)], "z", 2); p.line([(3, y + 1), (37, y + 1)], "x")
+    for x in (3, 19, 35): p.poly([(x, 8), (x + 2, 1), (x + 4, 8)], "v")
+    p.ball(20, 26, 3, 3, "abcd"); p.dot(20, 26, "k"); return outline(p.im)
+save(p_captive(), "place_captive")
+def p_lair():
+    p = Pen(92, 60); p.shade([(2, 56), (6, 34), (18, 16), (36, 6), (56, 4), (74, 18), (86, 36), (90, 56)], "56uuv", 0, 96)
+    p.poly([(26, 56), (28, 36), (38, 24), (54, 24), (64, 36), (66, 56)], "k"); p.line([(26, 56), (28, 36), (38, 24), (54, 24), (64, 36), (66, 56)], "5", 3)
+    for q in ([(12, 34), (18, 40), (14, 50)], [(74, 26), (70, 34), (78, 42)], [(44, 8), (48, 16)], [(24, 18), (28, 24)]): p.line(q, "5"); p.line([(x + 1, y) for x, y in q], "v")
+    for x, y in ((16, 24), (22, 18), (60, 8), (78, 32), (8, 44)): p.line([(x, y), (x + 5, y - 1)], "9"); p.dot(x + 2, y - 2, "0")
+    for x, y in ((20, 55), (68, 56), (58, 58)): p.line([(x, y), (x + 8, y - 2)], "w"); p.dot(x, y - 1, "w"); p.dot(x + 8, y - 3, "w")
+    p.ball(76, 53, 4, 3.4, "uvww"); p.dot(75, 53, "k"); p.dot(78, 53, "k"); return outline(p.im)
+save(p_lair(), "place_lair")
+def p_fire(i):
+    p = Pen(38, 38)
+    for x, y in ((4, 32), (11, 35), (19, 36), (27, 35), (33, 32)): p.ball(x, y - 1, 3.6, 2.8, "56uv")
+    p.line([(9, 32), (28, 26)], "y", 3); p.line([(28, 32), (9, 26)], "z", 3); p.dot(28, 26, "r"); p.dot(9, 26, "r")
+    f = Image.open(f"{OUT}/fire.png"); w = f.width // 6; q = f.crop((i * w, 0, i * w + w, f.height)); p.im.paste(q, (19 - w // 2, 5), q); o = outline(p.im); return o
+fr = [p_fire(i) for i in range(6)]; r = new(fr[0].width * 6, fr[0].height)
+for i, q in enumerate(fr): r.paste(q, (i * q.width, 0))
+save(r, "place_fire")
+def bear(i, sleep=False):
+    p = Pen(66, 46); b = [0, -1, 0, 1][i]; st = [0, 5, 1, -4][i]
+    if sleep:
+        p.ball(32, 33, 27, 12, "xyyzq"); p.ball(24, 28, 14, 9, "xyzq"); p.ball(52, 37, 9, 7, "xyzq"); p.ball(48, 30, 3, 3, "xyz"); p.ball(60, 40, 4, 3, "yzqr"); p.line([(51, 37), (55, 38)], "k"); p.dot(63, 39, "k")
+        for x in (12, 20, 28): p.line([(x, 24), (x + 4, 21)], "q")
+        p.line([(38, 43), (46, 43)], "x", 2); return outline(p.im)
+    for x, k, t in ((14, -st, "5xx"), (44, st, "5xx"), (20, st, "xyz"), (50, -st, "xyz")):
+        p.shade([(x - 5, 26 + b), (x + 5, 26 + b), (x + 5 + k, 43), (x - 4 + k, 43)], t, x - 6, x + 7)
+        for c in (-3, 0, 3): p.dot(x + k + c + 1, 43, "w")
+    p.shade([(5, 20 + b), (12, 10 + b), (26, 8 + b), (36, 4 + b), (48, 8 + b), (53, 20 + b), (48, 32 + b), (28, 34 + b), (9, 31 + b)], "xyyzz", 60, 4)
+    p.ball(36, 11 + b, 11, 8, "yyzq"); p.ball(4, 21 + b, 3, 3, "xyz")
+    for x, y in ((14, 12), (20, 10), (27, 9), (33, 5), (40, 5)): p.line([(x, y + b), (x + 4, y - 1 + b)], "q")
+    for x, y in ((16, 22), (24, 26), (34, 22), (28, 18)): p.line([(x, y + b), (x + 3, y + 3 + b)], "x")
+    p.line([(20, 14 + b), (28, 24 + b)], "f"); p.line([(24, 13 + b), (32, 23 + b)], "f")
+    p.ball(54, 15 + b, 9, 8, "xyzzq"); p.ball(49, 7 + b, 3, 3, "xyz"); p.ball(57, 7 + b, 3, 3, "yzq"); p.poly([(58, 13 + b), (65, 16 + b), (65, 20 + b), (57, 22 + b)], "q"); p.line([(59, 14 + b), (64, 16 + b)], "r")
+    p.poly([(63, 15 + b), (65, 15 + b), (65, 17 + b)], "k"); p.poly([(56, 22 + b), (64, 21 + b), (61, 25 + b)], "e"); p.dot(58, 22 + b, "w"); p.dot(62, 22 + b, "w"); p.line([(55, 12 + b), (58, 13 + b)], "k"); p.dot(56, 13 + b, "g"); p.dot(57, 13 + b, "c")
+    return outline(p.im)
+sheet([bear(i) for i in range(4)] + [bear(0, True)], "bear")
+def boar(i, sleep=False):
+    p = Pen(62, 42); b = [0, -1, 0, 1][i]; st = [0, 5, 1, -4][i]
+    if sleep:
+        p.ball(28, 30, 25, 11, "5xyyz"); p.ball(49, 34, 10, 7, "5xyz")
+        for x in range(8, 44, 4): p.line([(x, 22 - (x > 12) * 2), (x - 3, 17 - (x > 12) * 2)], "5", 2)
+        p.poly([(57, 31), (61, 33), (61, 38), (56, 39)], "q"); p.line([(54, 38), (57, 33)], "w", 2); p.line([(48, 33), (52, 34)], "k"); p.poly([(42, 28), (46, 24), (49, 30)], "x"); return outline(p.im)
+    for x, k, t in ((13, -st, "55x"), (40, st, "55x"), (18, st, "5xy"), (45, -st, "5xy")): p.shade([(x - 4, 25 + b), (x + 4, 25 + b), (x + 3 + k, 40), (x - 2 + k, 40)], t, x - 5, x + 6); p.line([(x - 2 + k, 40), (x + 3 + k, 40)], "u")
+    p.shade([(3, 18 + b), (9, 11 + b), (24, 8 + b), (38, 6 + b), (48, 11 + b), (50, 24 + b), (42, 31 + b), (22, 32 + b), (7, 28 + b)], "5xxyz", 56, 2)
+    for x in range(8, 46, 4): p.line([(x, 12 + b - (x > 20) * 3), (x - 4, 5 + b - (x > 20) * 3)], "5" if x % 8 else "a", 2)
+    p.line([(2, 18 + b), (0, 24 + b)], "y", 2); p.line([(20, 15 + b), (26, 25 + b)], "f"); p.line([(25, 14 + b), (31, 24 + b)], "f")
+    p.shade([(42, 10 + b), (51, 11 + b), (60, 22 + b), (59, 28 + b), (49, 30 + b), (41, 25 + b)], "xyyzq", 62, 40); p.poly([(43, 12 + b), (42, 3 + b), (49, 10 + b)], "x"); p.line([(43, 5 + b), (46, 10 + b)], "q")
+    p.poly([(57, 20 + b), (61, 21 + b), (61, 28 + b), (57, 28 + b)], "r"); p.dot(60, 23 + b, "k"); p.dot(60, 26 + b, "k"); p.line([(51, 28 + b), (55, 27 + b), (57, 18 + b)], "w", 2); p.line([(54, 28 + b), (57, 22 + b)], "v"); p.line([(48, 15 + b), (52, 17 + b)], "k"); p.dot(50, 17 + b, "g"); p.dot(51, 17 + b, "c")
+    return outline(p.im)
+sheet([boar(i) for i in range(4)] + [boar(0, True)], "boar")
+def eagle(i, sleep=False):
+    p = Pen(76, 50)
+    if sleep:
+        p.shade([(26, 46), (24, 26), (30, 14), (44, 14), (50, 26), (48, 46)], "NOPab", 54, 22); p.ball(38, 14, 8, 7, "abcd"); p.poly([(43, 14), (50, 18), (43, 20)], "c"); p.line([(39, 13), (43, 13)], "k")
+        for y in (24, 30, 36): p.line([(30, y), (37, y + 4), (44, y)], "O")
+        p.line([(32, 47), (36, 47)], "c", 2); p.line([(40, 47), (44, 47)], "c", 2); return outline(p.im)
+    u = [-8, 0, 9, 0][i]
+    p.poly([(32, 34), (44, 34), (46, 47), (38, 44), (30, 47)], "O"); p.line([(38, 35), (38, 44)], "w")
+    for s in (-1, 1):
+        w = [(38 + s * 6, 20), (38 + s * 18, 12 + u), (38 + s * 37, 16 + u * 1.5), (38 + s * 33, 26 + u), (38 + s * 24, 32 + u * 0.6), (38 + s * 8, 34)]; p.shade(w, "NOPab", 38 + s * 38, 38 + s * 4) if s < 0 else p.shade(w, "baPON"[::-1], 80, 40)
+        p.line(w[:3], "c", 2)
+        for k in range(5): x = 38 + s * (13 + k * 5); p.line([(x, 20 + u * (0.3 + k * 0.2)), (x + s * 2, 31 + u * (0.4 + k * 0.17) - k)], "N")
+    p.shade([(32, 16), (44, 16), (46, 32), (38, 38), (30, 32)], "Pabbc", 48, 28)
+    for y in (22, 27, 32): p.line([(34, y), (38, y + 3), (42, y)], "O")
+    p.ball(39, 11, 7, 7, "bcdw"); p.poly([(44, 9), (52, 12), (50, 17), (44, 15)], "c"); p.line([(50, 14), (50, 17)], "k"); p.dot(42, 9, "k"); p.dot(43, 9, "g"); p.line([(40, 7), (44, 8)], "a")
+    p.line([(34, 37), (32, 43)], "c", 2); p.line([(42, 37), (44, 43)], "c", 2)
+    return outline(p.im)
+sheet([eagle(i) for i in range(4)] + [eagle(0, True)], "eagle")
+def giant(i, sleep=False):
+    p = Pen(60, 64); b = [0, 1, 0, 1][i]; w = [0, 3, 0, -3][i]
+    if sleep:
+        lit(p, [(8, 62), (10, 38), (20, 30), (40, 30), (50, 38), (52, 62)], "xyzq", 56, 4); lit(p, [(18, 32), (22, 22), (38, 22), (42, 32), (38, 42), (22, 42)], "Pqqr", 44, 16); p.line([(25, 32), (35, 32)], "k", 2); p.line([(26, 38), (34, 38)], "O"); p.line([(12, 52), (30, 58), (48, 52)], "q", 6); p.poly([(22, 22), (30, 17), (38, 22)], "5"); return outline(p.im)
+    for x, o in ((18, w), (33, -w)): up = max(0, o); lit(p, [(x, 46), (x + 10, 46), (x + 11, 62 - up), (x - 2, 62 - up)], "OPq", x + 12, x - 4); p.line([(x - 2, 62 - up), (x + 11, 62 - up)], "x", 2)
+    lit(p, [(11, 25 + b), (49, 25 + b), (51, 40 + b), (45, 51), (15, 51), (9, 40 + b)], "OPqqr", 56, 4); lit(p, [(13, 38 + b), (47, 38 + b), (50, 53), (40, 50), (34, 56), (26, 50), (18, 55), (11, 51)], "xyz", 54, 10); p.line([(12, 39 + b), (48, 39 + b)], "a", 2); p.line([(14, 25 + b), (40, 39 + b)], "y", 3)
+    p.line([(20, 31 + b), (28, 33 + b)], "P"); p.line([(33, 33 + b), (41, 31 + b)], "O")
+    lit(p, [(18, 12 + b), (22, 5 + b), (38, 5 + b), (42, 12 + b), (41, 22 + b), (36, 29 + b), (24, 29 + b), (19, 22 + b)], "OPqqr", 46, 14)
+    p.poly([(18, 11 + b), (21, 3 + b), (30, 0 + b), (39, 3 + b), (42, 11 + b), (36, 7 + b), (30, 9 + b), (24, 7 + b)], "5"); p.ball(30, 15 + b, 6, 4.6, "vwww"); p.ball(31, 15 + b, 3, 3.4, "efgc"); p.dot(31, 15 + b, "k"); p.line([(23, 11 + b), (37, 11 + b)], "N", 2)
+    p.line([(24, 23 + b), (36, 23 + b)], "k", 2); p.dot(26, 23 + b, "w"); p.dot(30, 24 + b, "w"); p.dot(34, 23 + b, "w")
+    lit(p, [(6, 26 + b), (14, 25 + b), (13, 44 + b), (5, 44 + b)], "Pqqr", 16, 2); p.ball(9, 46 + b, 5, 4, "Pqr"); lit(p, [(46, 25 + b), (54, 26 + b), (55, 40 + b), (47, 41 + b)], "OPq", 56, 44); p.ball(51, 42 + b, 5, 4, "OPq")
+    lit(p, [(49, 44 + b), (53, 44 + b), (58, 8 + b), (48, 10 + b)], "xyz", 60, 46)
+    for x, y in ((49, 14), (57, 18), (50, 22), (56, 27)): p.line([(x, y + b), (x + (3 if x > 53 else -3), y - 2 + b)], "v")
+    return outline(p.im)
+sheet([giant(i) for i in range(4)] + [giant(0, True)], "giant")
+def magpie(i):
+    p = Pen(30, 22); u = [-7, -1, 6, -1][i]
+    p.poly([(9, 10), (0, 13), (2, 15), (10, 13)], "i"); p.line([(0, 13), (9, 10)], "B", 2); p.ball(14, 11, 6, 4.5, "Bvww"); p.poly([(8, 9), (16, 7), (19, 9), (10, 11)], "A")
+    p.poly([(10, 9), (17, 9), (14, 9 + u * 1.3), (7, 10 + u * 1.5)], "B"); p.poly([(12, 9), (16, 9), (13, 9 + u), (10, 9 + u)], "w"); p.line([(17, 9), (14, 9 + u * 1.3)], "i")
+    p.ball(21, 7, 4, 3.8, "AABC"); p.poly([(24, 6), (29, 8), (24, 9)], "u"); p.dot(22, 6, "c"); p.dot(23, 6, "k")
+    return outline(p.im)
+sheet([magpie(i) for i in range(4)], "magpie")
+def claw(i):
+    p = Pen(34, 32); b = [0, 1, 0, 1][i]; s = [0, 2, 0, -2][i]
+    p.line([(14, 25), (13 + s, 31)], "q", 2); p.line([(19, 25), (20 - s, 31)], "q", 2)
+    lit(p, [(12, 13 + b), (21, 13 + b), (25, 27), (17, 29), (8, 27)], "efff", 28, 4); p.line([(17, 14 + b), (17, 28)], "b"); p.line([(9, 26), (24, 26)], "c")
+    p.poly([(10, 5 + b), (16, 1 + b), (22, 5 + b), (24, 18 + b), (21, 15 + b), (12, 15 + b), (8, 19 + b)], "5"); p.line([(11, 6 + b), (9, 17 + b)], "7"); p.ball(17, 9 + b, 4, 4.6, "qrrr"); p.line([(14, 8 + b), (16, 9 + b)], "k"); p.line([(18, 9 + b), (20, 8 + b)], "k"); p.dot(15, 10 + b, "g"); p.dot(19, 10 + b, "g"); p.line([(15, 12 + b), (19, 12 + b)], "e"); p.line([(13, 4 + b), (21, 4 + b)], "c")
+    for q in (-1, 1):
+        x = 17 + q * 10; p.line([(17 + q * 4, 15 + b), (x, 17 + b)], "r", 2)
+        for k in (-3, 0, 3): p.line([(x, 17 + b), (x + q * 5, 20 + b + k + (s if q > 0 else -s) / 2)], "c"); p.dot(x + q * 5, 20 + b + k, "d")
+        p.ball(x, 17 + b, 1.8, 1.8, "abc")
+    return outline(p.im)
+sheet([claw(i) for i in range(4)], "claw")
+
+# ---------- Облики героев за мастерство: другой цвет одежды ----------
+LOOKS = {"mergen": [{"h": "B", "i": "1", "j": "2"}, {"h": "a", "i": "b", "j": "c", "c": "w"}], "aisulu": [{"e": "h", "f": "i", "g": "j"}, {"e": "l", "f": "m", "g": "o"}],
+    "baksy": [{"m": "8", "n": "9", "o": "0"}, {"m": "e", "n": "f", "o": "r"}], "batyr": [{"u": "a", "v": "b", "w": "c", "b": "v", "c": "w"}, {"u": "5", "v": "6", "w": "7", "e": "h", "f": "i", "g": "j"}],
+    "otshy": [{"e": "B", "f": "1", "g": "2"}, {"e": "5", "f": "6", "g": "7", "c": "j", "d": "w"}], "barys": [{"w": "c", "v": "b", "u": "a", "B": "e", "C": "f", "D": "g"}, {"w": "7", "v": "6", "u": "o", "B": "l", "C": "m", "D": "n"}],
+    "kobyz": [{"8": "l", "9": "m", "0": "n"}, {"8": "e", "9": "f", "0": "g", "w": "7", "v": "6", "u": "5"}]}
+for n, sets in LOOKS.items():
+    src = Image.open(f"{OUT}/hero{'' if n == 'mergen' else '_' + n}.png").convert("RGBA"); half = src.height // 2
+    for i, m in enumerate(sets):
+        r = src.copy(); r.paste(recolored(src.crop((0, 0, src.width, half)), m), (0, 0)); r.save(f"{OUT}/hero_{n}_{i + 2}.png")
+
+# ---------- Камни, деревья и руины девяти земель (scripts/scenery.gd) ----------
+def pr_rock(t, cap=None, seed=1):
+    p = Pen(38, 30); r = random.Random(seed); j = lambda: r.randint(-1, 1)
+    p.shade([(2, 29), (1, 20 + j()), (6, 10 + j()), (14, 4 + j()), (24, 3 + j()), (32, 10 + j()), (36, 20 + j()), (35, 29)], t, 3, 36)
+    p.shade([(6, 11), (14, 5), (24, 4), (27, 9), (17, 13)], t[2:] + t[-1], 6, 30); p.shade([(23, 29), (25, 16), (31, 12), (35, 21), (34, 29)], t[:2], 22, 38)
+    p.line([(17, 13), (15, 20), (18, 26)], t[0]); p.line([(27, 9), (25, 16)], t[0]); p.line([(7, 20), (11, 23)], t[0])
+    if cap:
+        p.poly([(5, 12), (14, 4), (24, 3), (31, 9), (26, 9), (22, 7), (18, 10), (13, 8), (9, 12)], cap[0]); p.line([(9, 9), (14, 4), (23, 3)], cap[1])
+    return outline(p.im)
+def pr_tree(t, leaf=None, seed=1):
+    p = Pen(58, 66); r = random.Random(seed)
+    if leaf:
+        for x, y, a in ((16, 26, 13), (43, 25, 13), (30, 17, 16)): p.ball(x, y + 3, a, a * 0.72, leaf[:2])
+    p.shade([(23, 65), (26, 50), (25, 28), (28, 12), (31, 12), (33, 28), (33, 50), (37, 65), (31, 62), (28, 65)], t, 23, 37)
+    for a in ([(27, 34), (18, 26), (10, 24)], [(18, 26), (15, 17)], [(31, 30), (40, 21), (49, 19)], [(40, 21), (42, 12)], [(29, 16), (26, 5)], [(30, 18), (35, 7)]): p.line(a, t[1], 2)
+    if leaf:
+        for x, y, a in ((14, 22, 11), (44, 21, 12), (29, 12, 14), (21, 31, 8), (38, 30, 8)): p.ball(x, y, a, a * 0.7, leaf)
+        for _ in range(26):
+            x, y = r.randint(5, 53), r.randint(3, 34)
+            if p.im.getpixel((x, y))[3]: p.dot(x, y, leaf[-1]); p.dot(x + 1, y, leaf[1])
+    return outline(p.im)
+def pr_slab(t, sign, snow=None):
+    p = Pen(26, 44); p.shade([(3, 43), (4, 9), (8, 3), (17, 1), (22, 6), (23, 43)], t, 3, 24); p.shade([(19, 43), (18, 6), (22, 6), (23, 43)], t[:2], 18, 24)
+    p.line([(12, 11), (12, 32)], sign); p.line([(8, 16), (12, 12), (16, 16)], sign); p.line([(8, 23), (16, 23)], sign); p.line([(8, 30), (12, 34), (16, 30)], sign); p.line([(4, 26), (8, 28), (7, 33)], t[0])
+    if snow: p.poly([(4, 9), (8, 3), (17, 1), (22, 6), (17, 5), (13, 7), (8, 6)], snow[0]); p.line([(8, 3), (17, 1)], snow[1])
+    return outline(p.im)
+def pr_totem():
+    p = Pen(34, 62); p.shade([(15, 61), (15, 8), (18, 8), (18, 61)], "xyz", 14, 19); p.line([(4, 14), (29, 14)], "y", 2); p.line([(4, 13), (29, 13)], "z")
+    for x, n in ((5, 22), (27, 19)):
+        for i in range(4): p.line([(x + i - 1, 15), (x + i - 2 + i % 2, 15 + n - i * 2)], "5e6f"[i])
+    p.shade([(10, 30), (23, 30), (22, 46), (19, 42), (16, 49), (13, 43), (10, 46)], "eeff", 9, 24); p.line([(13, 35), (16, 39), (20, 35)], "c")
+    p.ball(16, 7, 6, 5, "uvw"); p.poly([(13, 10), (20, 10), (18, 14), (15, 14)], "v"); p.dot(14, 7, "k"); p.dot(18, 7, "k"); p.line([(10, 5), (7, 1)], "v"); p.line([(22, 5), (25, 1)], "v")
+    p.poly([(9, 61), (12, 56), (22, 56), (25, 61)], "u"); p.line([(12, 56), (22, 56)], "v"); return outline(p.im)
+def pr_ore():
+    im = pr_rock("NOPq", seed=6); p = Pen(im.width, im.height + 8); p.im.paste(im, (0, 8))
+    for x, y, w, h, t in ((11, 10, 6, 15, "abc"), (19, 3, 7, 20, "bcd"), (27, 12, 5, 13, "abc")): p.shade([(x, y + h), (x, y + 4), (x + w / 2, y), (x + w, y + 4), (x + w, y + h)], t, x + w, x); p.line([(x + w // 2, y + 1), (x + w // 2, y + h - 2)], t[2])
+    return outline(p.im, pad=1)
+def pr_spike():
+    p = Pen(36, 46); p.poly([(2, 45), (8, 38), (28, 38), (34, 45)], "Q")
+    for x, h, k, t in ((8, 24, -5, "QRu"), (26, 28, 5, "QRS"), (17, 42, 1, "RSv")): p.shade([(x - 5, 45), (x + k, 45 - h), (x + 5, 45)], t, x + 5, x - 5); p.line([(x + k, 45 - h), (x - 2, 43)], t[2])
+    p.line([(12, 30), (22, 27)], "a"); p.dot(13, 31, "b"); return outline(p.im)
+def pr_mirror():
+    p = Pen(30, 54); p.shade([(6, 53), (3, 20), (12, 1), (20, 7), (26, 26), (23, 53)], "TVmno", 25, 4); p.poly([(8, 46), (6, 21), (12, 6), (15, 10), (12, 46)], "o"); p.line([(10, 40), (9, 20), (12, 9)], "w")
+    p.line([(20, 7), (17, 28), (23, 53)], "V"); p.line([(17, 28), (12, 46)], "m"); p.poly([(1, 53), (6, 45), (10, 53)], "m"); p.poly([(20, 53), (26, 42), (29, 53)], "n"); return outline(p.im)
+def pr_ribs():
+    p = Pen(50, 40)
+    for i, (x, h) in enumerate(((7, 24), (17, 34), (28, 36), (38, 28))):
+        for w, c in ((5, "u"), (3, "v"), (1, "w")): p.line([(x, 39), (x - 3, 39 - h * 0.45), (x, 39 - h * 0.8), (x + 8, 39 - h)], c, w)
+    p.shade([(1, 39), (6, 33), (44, 33), (49, 39)], "XYu", 1, 49); p.line([(6, 33), (44, 33)], "v"); return outline(p.im)
+def pr_tooth():
+    p = Pen(28, 46); p.shade([(4, 45), (6, 26), (12, 10), (22, 0), (20, 14), (23, 30), (24, 45)], "uvww", 24, 4); p.poly([(1, 45), (4, 36), (13, 40), (24, 35), (27, 45)], "f"); p.line([(4, 37), (13, 41), (24, 36)], "g"); p.line([(12, 34), (14, 18)], "u"); return outline(p.im)
+def pr_pond(t, seed):
+    """Вода лежит на земле, поэтому без контура."""
+    w, h = 132, 62; im = new(w, h); f = noise(w, h, 13, seed)
+    for y in range(h):
+        for x in range(w):
+            n = f[x, y] / 255
+            d = ((x - w / 2) / (w / 2)) ** 2 + ((y - h / 2) / (h / 2)) ** 2 + (n - 0.5) * 0.5
+            if d < 0.86: im.putpixel((x, y), PAL[t[0] if d > 0.78 else t[1] if d + (bay(x, y) - 0.5) * 0.2 > 0.5 else t[2]])
+    d = ImageDraw.Draw(im); r = random.Random(seed)
+    for _ in range(16):
+        x, y = r.randint(26, w - 40), r.randint(12, h - 12)
+        d.line([(x, y), (x + r.randint(4, 10), y)], fill=PAL[t[3]])
+    return im
+for n, im in {
+    "rock_1": pr_rock("567uv", "89", 1), "tree_1": pr_tree("xyz", "3489", 1), "rock_2": pr_rock("BCuvv", "vw", 2), "slab_2": pr_slab("6uuv", "2", "vw"), "rock_3": pr_rock("EFGyq", None, 3), "totem_3": pr_totem(),
+    "rock_4": pr_rock("HIJuv", "8j", 4), "slab_4": pr_slab("HIJu", "j"), "tree_5": pr_tree("EKx", "lLMm", 5), "rock_5": pr_rock("KLM7u", "8g", 5), "rock_6": pr_rock("NOPyq", None, 9), "ore_6": pr_ore(),
+    "rock_7": pr_rock("QRSuv", None, 7), "spike_7": pr_spike(), "rock_8": pr_rock("TUVmn", "no", 8), "mirror_8": pr_mirror(), "ribs_9": pr_ribs(), "tooth_9": pr_tooth(),
+    "pond_1": pr_pond("4HIJ", 1), "pond_4": pr_pond("HAHi", 4), "pond_5": pr_pond("KAHJ", 5)}.items(): save(im, "prop_" + n)
+
+# ---------- Кадры замаха и удара: наклон готовых фигур. Держим в самом конце, раньше листы ещё без них ----------
+def posed(f, dx, crouch, legs):
+    """Сдвигает строки тем сильнее, чем они выше; ноги ниже legs стоят на месте."""
+    r = new(*f.size); foot = f.getbbox()[3] if f.getbbox() else f.height; line = foot * legs
+    for y in range(f.height):
+        k = max(0, 1 - y / line); off = round(dx * k ** 0.8) if y < line else 0; to = y + (crouch if y < line - 1 else 0)
+        row = f.crop((0, y, f.width, y + 1)); r.paste(row, (off, to), row)
+    return r
+def add_poses(name, cols, lean, crouch=1, legs=0.8, every=False):
+    s = Image.open(f"{OUT}/{name}.png").convert("RGBA"); w, h = s.width // cols, s.height // 2; pad = lean + 1; W = w + pad * 2; fr = []
+    for i in range(cols):
+        f = new(W, h); f.paste(s.crop((i * w, 0, i * w + w, h)), (pad, 0)); fr.append(f)
+    src = fr[:4] if every else [fr[1]]
+    sheet(fr + [posed(f, lean, 0, legs) for f in src] + [posed(f, -lean, crouch, legs) for f in src] if every else fr + [posed(fr[1], -lean, crouch, legs), posed(fr[1], lean, 0, legs)], name)
+for n in ("", "_aisulu", "_baksy", "_batyr", "_otshy", "_barys", "_kobyz"): add_poses("hero" + n, 4, 2, every=True)
+for n in LOOKS:
+    for i in (2, 3): add_poses(f"hero_{n}_{i}", 4, 2, every=True)
+for n in ("shade", "bones", "moth", "raider", "archer", "wolf", "imp", "guard", "shaman", "viper", "mirage", "ironclad", "magpie", "claw"): add_poses(n, 4, 2)
+add_poses("brute", 4, 4); add_poses("bear", 5, 4); add_poses("boar", 5, 4); add_poses("eagle", 5, 4); add_poses("giant", 5, 4)
+for n in ["alpha", "stone", "khan", "aidahar", "albasty", "dev", "iron", "kempir", "kempir_2", "kempir_3"] + ["shadow_" + a for a in ("bow", "knives", "staff", "mace", "pot", "claws", "kobyz")]: add_poses(n, 5, 6, 2)

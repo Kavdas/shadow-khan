@@ -101,9 +101,13 @@ func add_idol(pos: Vector2, dmg: float, long := 1.0, drums := false) -> void:
 			e.launch(pos.direction_to(e.position) * 420.0)
 
 func step(delta: float) -> void:
+	world.cause = "tornado"
 	_step_tornadoes(delta)
+	world.cause = "rain"
 	_step_rains(delta)
+	world.cause = "idol"
 	_step_idols(delta)
+	world.cause = "frost"
 	for i in range(blizzards.size() - 1, -1, -1):
 		var o := blizzards[i]
 		o.t -= delta

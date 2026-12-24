@@ -24,6 +24,10 @@ var last_pos := Vector2.ZERO
 var walk_t := 0.0
 ## 1 - непрозрачен. Крупные враги тают, когда заслоняют героя.
 var veil := 1.0
+## Последний нарисованный кадр: на нём основан разлёт при гибели.
+var seen_tex: Texture2D = null
+var seen_cols := 1
+var seen_i := 0
 const OUTLINE := Color("0e0a16")
 
 func damage(amount: float) -> void:
@@ -47,6 +51,7 @@ func step_status(delta: float) -> void:
 	steam_t = maxf(steam_t - delta, 0.0)
 	if burn_t > 0.0:
 		burn_t = maxf(burn_t - delta, 0.0)
+		world.count_hit("burn", minf(world.burn_dps() * delta, hp))
 		hp -= world.burn_dps() * delta
 		if hp <= 0.0:
 			hp = 0.0
@@ -85,10 +90,13 @@ func tint() -> Color:
 	return Color(Color(0.55, 0.85, 1.25) if chill_t > 0.0 and flash <= 0.0 else Color.WHITE, veil)
 
 func sprite(tex: Texture2D, frames: int, i: int, at := Vector2.ZERO, alpha := 1.0) -> void:
+	seen_tex = tex
+	seen_cols = frames
+	seen_i = i
 	var s := Vector2(tex.get_width() / float(frames), tex.get_height() / 2.0)
 	var r := Rect2(Vector2(-s.x, roundf(radius * 0.45) * 2.0 - s.y * 2.0 + 2.0), s * 2.0)
 	draw_set_transform((at / 2.0).round() * 2.0, 0.0, Vector2(side_sign(), 1))
-	draw_texture_rect_region(tex, r, Rect2(Vector2(i * s.x, s.y if flash > 0.0 else 0.0), s), Color(tint(), alpha * veil))
+	draw_texture_rect_region(tex, r, Rect2(Vector2(i * s.x, s.y if flash > 0.0 and Save.flash > 0.3 else 0.0), s), Color(tint(), alpha * veil))
 	draw_set_transform(Vector2.ZERO)
 
 ## Предмет в руке: grip - точка хвата в пикселях рисунка, остриё смотрит по углу.

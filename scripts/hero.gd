@@ -1,13 +1,27 @@
 class_name Hero
 extends Unit
 
+## Кадры листа: 4 шага, те же шаги в ударе, те же в замахе.
+const COLS := 12
 const SKINS := {
 	"mergen": preload("res://art/hero.png"), "aisulu": preload("res://art/hero_aisulu.png"), "baksy": preload("res://art/hero_baksy.png"),
 	"batyr": preload("res://art/hero_batyr.png"), "otshy": preload("res://art/hero_otshy.png"), "barys": preload("res://art/hero_barys.png"),
+	"kobyz": preload("res://art/hero_kobyz.png"),
+}
+## Облики за мастерство: второй и третий.
+const LOOKS := {
+	"mergen": [preload("res://art/hero_mergen_2.png"), preload("res://art/hero_mergen_3.png")],
+	"aisulu": [preload("res://art/hero_aisulu_2.png"), preload("res://art/hero_aisulu_3.png")],
+	"baksy": [preload("res://art/hero_baksy_2.png"), preload("res://art/hero_baksy_3.png")],
+	"batyr": [preload("res://art/hero_batyr_2.png"), preload("res://art/hero_batyr_3.png")],
+	"otshy": [preload("res://art/hero_otshy_2.png"), preload("res://art/hero_otshy_3.png")],
+	"barys": [preload("res://art/hero_barys_2.png"), preload("res://art/hero_barys_3.png")],
+	"kobyz": [preload("res://art/hero_kobyz_2.png"), preload("res://art/hero_kobyz_3.png")],
 }
 const WEAPON := {
 	"bow": preload("res://art/w_bow.png"), "knives": preload("res://art/w_knife.png"), "staff": preload("res://art/w_staff.png"),
 	"mace": preload("res://art/w_mace.png"), "pot": preload("res://art/w_pot.png"), "claws": preload("res://art/w_claws.png"),
+	"kobyz": preload("res://art/w_kobyz.png"),
 }
 const ARROW := preload("res://art/arrow.png")
 
@@ -40,6 +54,9 @@ var dash_ice := false
 ## Запас ускорений: бонусы вместе не могут торопить способности быстрее, чем он копится.
 var zeal := 1.0
 var dash_from := Vector2.ZERO
+
+static func look(id: String, n: int) -> Texture2D:
+	return SKINS[id] if n <= 0 else LOOKS[id][n - 1]
 
 func setup(w: World, pos: Vector2) -> void:
 	world = w
@@ -98,6 +115,8 @@ func cast(i: int, aim: Vector2) -> bool:
 	if randf() < world.mods.echo:
 		cds[i] *= 0.5
 		world.text(position + Vector2(0, -62), tr("ECHO"), Color("c9b8ff"), 20)
+	if world.places.on("spirit"):
+		cds[i] = minf(cds[i], 0.35)
 	world.cast_done(i, slots[i], dir, aim)
 	return true
 
@@ -121,7 +140,8 @@ func step(delta: float) -> void:
 		cds[i] = maxf(cds[i] - delta * pace, 0.0)
 	if dash_t > 0.0:
 		dash_t -= delta
-		position = world.clamp_pos(position + dash_dir * DASH_SPEED * delta, radius)
+		# Рывок перелетает камни, держит только край карты.
+		position = world.keep_in(position + dash_dir * DASH_SPEED * delta, radius)
 		goal = position
 		world.dash_contact()
 		if dash_t <= 0.0:
@@ -133,7 +153,7 @@ func step(delta: float) -> void:
 	_shoot()
 
 func _move(delta: float) -> void:
-	var top: float = speed * world.mods.speed
+	var top: float = speed * world.mods.speed * (1.45 if world.places.on("wind") else 1.0) * (0.85 if world.places.curse == "heavy" else 1.0) * (1.1 if "tulpar" in world.bag else 1.0)
 	var want := Vector2.ZERO
 	if wish != Vector2.ZERO:
 		target = null
@@ -147,7 +167,7 @@ func _move(delta: float) -> void:
 		if d > 2.0:
 			want = position.direction_to(goal) * minf(top, d * 16.0)
 	vel = vel.move_toward(want, ACCEL * delta)
-	position = world.clamp_pos(position + vel * delta, radius)
+	position = world.walk(position, position + vel * delta, radius)
 	if coasting or target:
 		goal = position
 	if face_t <= 0.0 and vel.length() > 20.0:
@@ -194,6 +214,8 @@ func _loose(dir: Vector2, power: float, at: Vector2) -> void:
 		if e:
 			world._chain(e, 10.0 * world.spell(), 3, false)
 	var dmg: float = arm.dmg * power
+	if world.gear("spur") and vel.length() > 120.0:
+		dmg *= world.by_rank("spur", [1.12, 1.18, 1.25])
 	match weapon:
 		"mace":
 			swing_side = -swing_side
@@ -204,6 +226,10 @@ func _loose(dir: Vector2, power: float, at: Vector2) -> void:
 			if volley % 4 == 0:
 				for a: float in ([-0.35, 0.0, 0.35] if world.mods.twin > 0 else [0.0]):
 					world.throw("wave", dir.rotated(a), dmg * 1.4, hot, at)
+		"kobyz":
+			world.throw("note", dir, dmg, hot, at)
+			if volley % 4 == 0:
+				world.spirits.raise_ghost(arm.ghost * power * (1.0 + 0.2 * world.mods.pierce))
 		"pot":
 			for a in spread:
 				world.throw("pot", dir.rotated(a * 1.8), dmg, hot, at)
@@ -228,11 +254,22 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if dash_t > 0.0:
 		for i in 3:
-			sprite(skin, 4, 1, -dash_dir * (3 - i) * 22.0, 0.2 + 0.15 * i)
-	sprite(skin, 4, step_frame(), Vector2(0, bob()))
-	_draw_weapon(Vector2(0, -4 + bob()), clampf(attack_cd * world.mods.atk / float(Data.WEAPONS[weapon].gap), 0.0, 1.0))
+			sprite(skin, COLS, 5, -dash_dir * (3 - i) * 22.0, 0.2 + 0.15 * i)
+	var k := clampf(attack_cd * world.mods.atk / float(Data.WEAPONS[weapon].gap), 0.0, 1.0)
+	var lean := _kick(k)
+	sprite(skin, COLS, step_frame() + (4 if lean > 0.0 else 8 if lean < 0.0 else 0), Vector2(facing.x * lean * 4.0, bob()))
+	_draw_weapon(Vector2(0, -4 + bob()) + facing * lean * 3.0, k)
 	draw_status()
 	draw_bar(Color("5fd6b8"), 48)
+
+## Тело в ударе: больше нуля подалось вперёд, меньше отклонилось. Лук и посох отдают назад, остальное оружие тянет за собой.
+func _kick(k: float) -> float:
+	if k <= 0.0 or dash_t > 0.0:
+		return 0.0
+	var back := weapon in ["bow", "staff", "kobyz"]
+	if k > 0.62:
+		return -1.0 if back else 1.0
+	return (0.5 if back else -0.5) if k < 0.2 else 0.0
 
 ## k: 1 сразу после атаки, 0 когда оружие снова готово.
 func _draw_weapon(at: Vector2, k: float) -> void:
@@ -256,6 +293,12 @@ func _draw_weapon(at: Vector2, k: float) -> void:
 			item(tex, at + Vector2(-f * 12, 10), PI / 2.0 + f * 0.5, Vector2(3, 3.5))
 		"staff":
 			item(tex, at + Vector2(f * 15, 12) + facing * 4.0 * k, -PI / 2.0 + f * (0.12 + 0.5 * k), Vector2(8, 5.5))
+		"kobyz":
+			# Инструмент у груди, смычок ходит поперёк струн.
+			item(tex, at + Vector2(f * 9, 12), -PI / 2.0 + f * 0.25, Vector2(8, 5.5))
+			var bow := at + Vector2(f * 9, 15) + Vector2((k - 0.5) * 16.0 * swing_side, 0)
+			draw_line(bow + Vector2(-14, 5), bow + Vector2(14, -3), Color("120c1c"), 6.0)
+			draw_line(bow + Vector2(-14, 5), bow + Vector2(14, -3), Color("f5ecd8"), 2.0)
 		"pot":
 			if k < 0.5:
 				item(tex, at + Vector2(f * 14, -4.0 - 6.0 * (0.5 - k)), 0.0 if f > 0 else PI, Vector2(6, 7))

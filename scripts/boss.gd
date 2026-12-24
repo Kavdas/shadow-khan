@@ -12,7 +12,7 @@ const TEX := {"alpha": ALPHA, "stone": STONE, "khan": BODY, "aidahar": preload("
 	"iron": preload("res://art/iron.png"), "shadow": preload("res://art/shadow_bow.png"), "kempir": preload("res://art/kempir.png")}
 ## Тень повторяет выбранного героя, а у Кемпир с каждой фазой гаснут головы.
 const SHADOWS := {"bow": preload("res://art/shadow_bow.png"), "knives": preload("res://art/shadow_knives.png"), "staff": preload("res://art/shadow_staff.png"),
-	"mace": preload("res://art/shadow_mace.png"), "pot": preload("res://art/shadow_pot.png"), "claws": preload("res://art/shadow_claws.png")}
+	"mace": preload("res://art/shadow_mace.png"), "pot": preload("res://art/shadow_pot.png"), "claws": preload("res://art/shadow_claws.png"), "kobyz": preload("res://art/shadow_kobyz.png")}
 const HEADS: Array[Texture2D] = [preload("res://art/kempir.png"), preload("res://art/kempir_2.png"), preload("res://art/kempir_3.png")]
 const HAMMER := preload("res://art/hammer.png")
 const SHIELD_MAX := 4
@@ -29,7 +29,7 @@ const GUST_PUSH := 205.0
 const PULL := 165.0
 const MAW := 92.0
 ## Ближе к стене этого расстояния кулак Шойынкулака застревает в скале.
-const STUCK := 72.0
+const STUCK := 92.0
 const RAY := 620.0
 const RAY_HALF := 26.0
 const LENGTH := {"sweep": 0.7, "fan": 0.75, "ring": 0.95, "leap": 1.15, "summon": 0.9,
@@ -50,12 +50,17 @@ const KITS := {
 	"kempir": {"near": "sweep", "far": ["suck", "spew", "rays"], "rage": "ring", "call": "brood", "pack": [["moth", "moth", "moth", "moth", "raider"], ["moth", "moth", "moth", "moth", "moth", "raider", "raider"], ["moth", "moth", "moth", "moth", "moth", "moth", "ironclad", "raider"]]},
 }
 
+## Клятва покрова добавляет пятое деление.
+var cap := SHIELD_MAX
 var shield := SHIELD_MAX
 var stagger := 0.0
 var phase := 1
 var spot := Vector2.ZERO
 var last_act := ""
 var volleys := 0
+var age := 0.0
+## Кадры листа: 4 шага, на коленях, замах, удар.
+const COLS := 7
 var summon_cd := 3.0
 var gulp := 0.0      # урон, полученный за один выдох
 var breath_t := 0.0
@@ -67,6 +72,9 @@ static func look(what: String, arm: String) -> Texture2D:
 func setup(w: World, k: String, pos: Vector2, hp_scale: float) -> void:
 	super(w, k, pos, hp_scale)
 	rest = 1.6
+	if "veil" in w.oaths or w.ascent and w.ascent.has(6):
+		cap += 1
+		shield = cap
 
 func damage(amount: float) -> void:
 	if act in ["breath", "breathing"] and shield > 0 and not gone:
@@ -104,7 +112,7 @@ func gag() -> bool:
 	act = ""
 	rest = 1.5
 	world.text(position + Vector2(0, -125), tr("CHOKED"), Color("9fd86b"), 27, 1.0)
-	crack(SHIELD_MAX)
+	crack(cap)
 	return true
 
 ## Лучи солнца, рвущиеся из живота Кемпир.
@@ -153,7 +161,7 @@ func step(delta: float) -> void:
 		stagger -= delta
 		stun_t = maxf(stun_t, 0.05)
 		if stagger <= 0.0:
-			shield = SHIELD_MAX
+			shield = cap
 			stun_t = 0.0
 			hooked = false
 			rest = 0.7
@@ -166,7 +174,7 @@ func step(delta: float) -> void:
 			world.text(position + Vector2(0, -130), tr("HEADS_%d" % phase), Color("ff8a3d"), 34, 1.8)
 			world.burst(position + Vector2(0, -50), Color("ff8a3d"), 34)
 			world.shake(12.0)
-			Sfx.play("lose")
+			Sfx.play("voice_" + kind, 1.12)
 			if phase == 3:
 				world.dark_to = 1.0
 		elif kind == "khan":
@@ -174,7 +182,7 @@ func step(delta: float) -> void:
 		else:
 			world.text(position + Vector2(0, -110), tr("RAGE"), Color("ff6b6b"), 38, 1.6)
 			world.shake(10.0)
-			Sfx.play("lose")
+			Sfx.play("voice_" + kind, 1.12)
 
 ## Хан не закрывает героя собой: тот выскальзывает из-под него.
 func _push_hero() -> void:
@@ -335,6 +343,9 @@ func _volley(hero: Hero) -> void:
 			for i in 3:
 				shot.call(aim.rotated((i - 1) * 0.6), 225.0, 13.0, "staff")
 				world.shots.back().seek = 1.5
+		"kobyz":
+			for i in 5:
+				shot.call(aim.rotated((i - 2) * 0.26), 300.0, 13.0, "note")
 		"mace":
 			for i in 5:
 				shot.call(aim.rotated((i - 2) * 0.32), 330.0, 17.0, "wave")
@@ -400,6 +411,7 @@ func _begin(what: String) -> void:
 func _release(hero: Hero) -> void:
 	var what := act
 	act = ""
+	swung = 0.24
 	# Боссы нижнего мира дают меньше времени между приёмами.
 	rest = 0.35 if kind in ["iron", "shadow", "kempir"] else 0.6 if kind in ["albasty", "dev"] else 0.9
 	match what:
@@ -570,11 +582,28 @@ func _release(hero: Hero) -> void:
 				world.ring(p, 45.0, Color("7d5bd0"))
 			Sfx.play("lose", 1.3)
 
+func _process(delta: float) -> void:
+	super(delta)
+	age += delta
+	# Босс проступает из темноты, пока на экране его имя.
+	modulate.a = clampf(age / 0.8, 0.0, 1.0)
+
+func _draw_hint() -> void:
+	if act != "" and not dead:
+		_telegraph(clampf(1.0 - act_t / float(LENGTH[act]), 0.0, 1.0))
+
+## Кадр тела: на коленях, замах, удар или шаг.
+func stance(k: float) -> int:
+	if shield <= 0:
+		return 4
+	if swung > 0.0 or act.ends_with("ing") and act != "ring":
+		return 6
+	return 5 if act not in ["", "vanish", "appear", "gone"] and k > 0.1 else step_frame()
+
 func _draw() -> void:
 	var k: float = clampf(1.0 - act_t / float(LENGTH[act]), 0.0, 1.0) if act != "" else 0.0
 	if gone:
 		return
-	_telegraph(k)
 	draw_shadow()
 	var f := side_sign()
 	var fade: float = 1.0 - 0.6 * k if act == "leap" and kind == "khan" else 1.0 - k if act == "vanish" else 0.35 + 0.65 * k if act == "appear" else 1.0
@@ -586,44 +615,44 @@ func _draw() -> void:
 			var r := roundf(5.0 + 5.0 * (1.0 - up)) * 2.0
 			var p := (Vector2(cos(a) * radius * 1.6, sin(a) * 20 + 14 - up * 60) / 2.0).round() * 2.0
 			draw_rect(Rect2(p - Vector2(r, r) / 2.0, Vector2(r, r)), Color(Color("5b2f8f") if i % 3 else Color("9a5fe0"), 0.55 * (1.0 - up) * veil))
-	var pose := 4 if shield <= 0 else step_frame()
+	var body := stance(k)
 	match kind:
 		"alpha":
 			# Перед броском приседает и дрожит, в броске вытягивается.
 			var crouch := act == "rush"
 			var shiver := 2.0 if crouch and int(clock * 24.0) % 2 else 0.0
-			sprite(ALPHA, 5, 4 if crouch else 1 if act == "rushing" else pose, Vector2(shiver, bob() - (6.0 if act == "sweep" and k > 0.6 else 0.0)))
+			sprite(ALPHA, COLS, body, Vector2(shiver, bob() - (6.0 if act == "sweep" and k > 0.6 else 0.0)))
 		"stone":
 			var lift := -roundf(10.0 * k) if act in ["quake", "rocks"] else 0.0
-			sprite(STONE, 5, pose, Vector2(0, bob() + lift))
+			sprite(STONE, COLS, body, Vector2(0, bob() + lift))
 		"aidahar":
 			# Перед выдохом отводит голову, на выдохе тянется вперёд.
 			var lean := -aim.x * 8.0 * k if act == "breath" else aim.x * 8.0 if act == "breathing" else 0.0
-			sprite(TEX.aidahar, 5, pose, Vector2(lean, bob()))
+			sprite(TEX.aidahar, COLS, body, Vector2(lean, bob()))
 		"albasty":
-			sprite(TEX.albasty, 5, pose, Vector2(0, bob() - 4.0 + 2.0 * roundf(sin(clock * 3.0))), fade)
+			sprite(TEX.albasty, COLS, body, Vector2(0, bob() - 4.0 + 2.0 * roundf(sin(clock * 3.0))), fade)
 		"dev":
 			var raised := k if act in ["quake", "rocks", "boulder", "forge"] else 0.0
 			var hop := -70.0 * sin(clampf(k * 1.4 - 0.4, 0.0, 1.0) * PI) if act == "leap" else 0.0
-			sprite(TEX.dev, 5, pose, Vector2(0, bob() + hop))
+			sprite(TEX.dev, COLS, body, Vector2(0, bob() + hop))
 			item(HAMMER, Vector2(f * 46, hop + (14.0 if shield <= 0 else 0.0) - 26.0 * raised + bob()), (-PI / 2.0 + f * (0.35 - 0.9 * raised)), Vector2(8, 10))
 		"iron":
 			var up := k if act in ["quake", "rocks", "muster"] else 0.0
 			var jump := -80.0 * sin(clampf(k * 1.4 - 0.4, 0.0, 1.0) * PI) if act == "pound" else 0.0
 			var blow := aim.x * 8.0 if act == "gusting" else -aim.x * 8.0 * k if act == "gust" else 0.0
-			sprite(TEX.iron, 5, pose, Vector2(blow, bob() + jump - roundf(8.0 * up)))
+			sprite(TEX.iron, COLS, body, Vector2(blow, bob() + jump - roundf(8.0 * up)))
 		"shadow":
 			if act == "lunging":
 				for i in 3:
-					sprite(SHADOWS[world.hero.weapon], 5, 1, -aim * (3 - i) * 26.0, 0.2 + 0.15 * i)
-			sprite(SHADOWS[world.hero.weapon], 5, pose, Vector2(-aim.x * 6.0 * k if act == "lunge" else 0.0, bob()))
+					sprite(SHADOWS[world.hero.weapon], COLS, 6, -aim * (3 - i) * 26.0, 0.2 + 0.15 * i)
+			sprite(SHADOWS[world.hero.weapon], COLS, body, Vector2(-aim.x * 6.0 * k if act == "lunge" else 0.0, bob()))
 			var tex: Texture2D = Hero.WEAPON[world.hero.weapon]
 			item(tex, Vector2(f * 34, 8.0 + bob()) + (aim * 14.0 * k if act == "volley" else Vector2.ZERO), facing.angle(), tex.get_size() / 2.0)
 		"kempir":
 			var shiver := 2.0 if act in ["suck", "sucking", "spewing"] and int(clock * 22.0) % 2 else 0.0
-			sprite(HEADS[phase - 1], 5, pose, Vector2(shiver, bob() - 4.0 + 2.0 * roundf(sin(clock * 2.4))))
+			sprite(HEADS[phase - 1], COLS, body, Vector2(shiver, bob() - 4.0 + 2.0 * roundf(sin(clock * 2.4))))
 		_:
-			sprite(BODY, 5, pose, Vector2(0, bob()), fade)
+			sprite(BODY, COLS, body, Vector2(0, bob()), fade)
 			# Глефа поднимается на замахе.
 			var ang := facing.angle() - f * (0.5 + (k * 1.7 if act == "sweep" else 0.0))
 			item(GLAIVE, Vector2(f * 34, (6.0 if shield <= 0 else -10.0) + bob()), ang, Vector2(18, 8))
@@ -639,71 +668,71 @@ func _telegraph(k: float) -> void:
 			var pts := PackedVector2Array([Vector2.ZERO])
 			for i in 17:
 				pts.append(Vector2.from_angle(aim.angle() - 1.1 + 2.2 * i / 16.0) * SWEEP)
-			draw_colored_polygon(pts, Color(c, 0.1 + 0.25 * k))
+			hint.draw_colored_polygon(pts, Color(c, 0.1 + 0.25 * k))
 		"fan":
 			for i in 7:
 				var d := aim.rotated((i - 3) * 0.17)
-				draw_line(d * 45, d * 330, Color(c, 0.1 + 0.3 * k), 4.0)
+				hint.draw_line(d * 45, d * 330, Color(c, 0.1 + 0.3 * k), 4.0)
 		"ring":
-			draw_arc(Vector2.ZERO, 60 + 60 * k, 0, TAU, 48, Color(c, 0.3 + 0.5 * k), 6.0)
+			hint.draw_arc(Vector2.ZERO, 60 + 60 * k, 0, TAU, 48, Color(c, 0.3 + 0.5 * k), 6.0)
 		"leap", "pound":
 			var at := spot - position
-			draw_circle(at, SLAM, Color(c, 0.1 + 0.12 * k))
-			draw_circle(at, SLAM * k, Color(c, 0.22))
-			draw_arc(at, SLAM, 0, TAU, 48, Color(c, 0.85), 4.0)
+			hint.draw_circle(at, SLAM, Color(c, 0.1 + 0.12 * k))
+			hint.draw_circle(at, SLAM * k, Color(c, 0.22))
+			hint.draw_arc(at, SLAM, 0, TAU, 48, Color(c, 0.85), 4.0)
 		"gust", "gusting":
 			for i in 5:
 				var side := aim.orthogonal() * (i - 2) * 46.0
 				var from := side + aim * (60.0 + fposmod(clock * 420.0 + i * 70.0, 220.0))
-				draw_line(from, from + aim * 90.0, Color(0.85, 0.85, 0.95, 0.2 + 0.4 * k), 4.0)
+				hint.draw_line(from, from + aim * 90.0, Color(0.85, 0.85, 0.95, 0.2 + 0.4 * k), 4.0)
 		"volley":
-			draw_line(aim * 45, aim * 420, Color(c, 0.15 + 0.4 * k), 4.0)
-			draw_arc(Vector2.ZERO, 60, aim.angle() - 0.6, aim.angle() + 0.6, 14, Color(c, 0.3 + 0.5 * k), 5.0)
+			hint.draw_line(aim * 45, aim * 420, Color(c, 0.15 + 0.4 * k), 4.0)
+			hint.draw_arc(Vector2.ZERO, 60, aim.angle() - 0.6, aim.angle() + 0.6, 14, Color(c, 0.3 + 0.5 * k), 5.0)
 		"suck", "sucking":
-			draw_circle(Vector2.ZERO, MAW, Color(c, 0.16))
-			draw_arc(Vector2.ZERO, MAW, 0, TAU, 48, Color(c, 0.85), 4.0)
+			hint.draw_circle(Vector2.ZERO, MAW, Color(c, 0.16))
+			hint.draw_arc(Vector2.ZERO, MAW, 0, TAU, 48, Color(c, 0.85), 4.0)
 			for i in 3:
-				draw_arc(Vector2.ZERO, MAW + 260.0 * (1.0 - fposmod(clock * 0.9 + i / 3.0, 1.0)), 0, TAU, 48, Color(1, 0.55, 0.25, 0.35), 4.0)
+				hint.draw_arc(Vector2.ZERO, MAW + 260.0 * (1.0 - fposmod(clock * 0.9 + i / 3.0, 1.0)), 0, TAU, 48, Color(1, 0.55, 0.25, 0.35), 4.0)
 		"spew":
-			draw_arc(Vector2.ZERO, 80, 0, TAU * k, 40, Color("ff8a3d"), 6.0)
+			hint.draw_arc(Vector2.ZERO, 80, 0, TAU * k, 40, Color("ff8a3d"), 6.0)
 		"rays":
 			for a in rays():
 				var d := Vector2.from_angle(a)
 				var o := d.orthogonal() * RAY_HALF
-				draw_colored_polygon(PackedVector2Array([o, o + d * RAY, d * RAY - o, -o]), Color(1, 0.6, 0.2, 0.12))
-				draw_colored_polygon(PackedVector2Array([o * k, o * k + d * RAY, d * RAY - o * k, -o * k]), Color(1, 0.7, 0.25, 0.25))
+				hint.draw_colored_polygon(PackedVector2Array([o, o + d * RAY, d * RAY - o, -o]), Color(1, 0.6, 0.2, 0.12))
+				hint.draw_colored_polygon(PackedVector2Array([o * k, o * k + d * RAY, d * RAY - o * k, -o * k]), Color(1, 0.7, 0.25, 0.25))
 		"lunge":
 			var o := aim.orthogonal() * radius * 0.8
-			draw_colored_polygon(PackedVector2Array([o, o + aim * 440.0, aim * 440.0 - o, -o]), Color(c, 0.1))
-			draw_colored_polygon(PackedVector2Array([o, o + aim * 440.0 * k, aim * 440.0 * k - o, -o]), Color(c, 0.22))
+			hint.draw_colored_polygon(PackedVector2Array([o, o + aim * 440.0, aim * 440.0 - o, -o]), Color(c, 0.1))
+			hint.draw_colored_polygon(PackedVector2Array([o, o + aim * 440.0 * k, aim * 440.0 * k - o, -o]), Color(c, 0.22))
 		"rush":
 			var side := aim.orthogonal() * radius * 0.8
 			var far := aim * 440.0
-			draw_colored_polygon(PackedVector2Array([side, side + far, far - side, -side]), Color(c, 0.1))
-			draw_colored_polygon(PackedVector2Array([side, side + far * k, far * k - side, -side]), Color(c, 0.22))
+			hint.draw_colored_polygon(PackedVector2Array([side, side + far, far - side, -side]), Color(c, 0.1))
+			hint.draw_colored_polygon(PackedVector2Array([side, side + far * k, far * k - side, -side]), Color(c, 0.22))
 		"quake":
-			draw_circle(Vector2.ZERO, QUAKE, Color(c, 0.1 + 0.1 * k))
-			draw_circle(Vector2.ZERO, QUAKE * k, Color(c, 0.2))
-			draw_arc(Vector2.ZERO, QUAKE, 0, TAU, 48, Color(c, 0.85), 4.0)
+			hint.draw_circle(Vector2.ZERO, QUAKE, Color(c, 0.1 + 0.1 * k))
+			hint.draw_circle(Vector2.ZERO, QUAKE * k, Color(c, 0.2))
+			hint.draw_arc(Vector2.ZERO, QUAKE, 0, TAU, 48, Color(c, 0.85), 4.0)
 		"rocks":
-			draw_arc(Vector2.ZERO, 70, 0, TAU * k, 40, Color("d9b58a"), 6.0)
+			hint.draw_arc(Vector2.ZERO, 70, 0, TAU * k, 40, Color("d9b58a"), 6.0)
 		"breath", "breathing":
 			var cone := PackedVector2Array([Vector2.ZERO])
 			for i in 13:
 				cone.append(Vector2.from_angle(aim.angle() + BREATH_HALF * (i / 6.0 - 1.0)) * BREATH)
-			draw_colored_polygon(cone, Color(c, 0.1 + 0.16 * k) if act == "breath" else Color(0.5, 0.95, 0.45, 0.2))
-			draw_polyline(cone + PackedVector2Array([Vector2.ZERO]), Color(c, 0.6), 3.0)
+			hint.draw_colored_polygon(cone, Color(c, 0.1 + 0.16 * k) if act == "breath" else Color(0.5, 0.95, 0.45, 0.2))
+			hint.draw_polyline(cone + PackedVector2Array([Vector2.ZERO]), Color(c, 0.6), 3.0)
 		"appear":
-			draw_circle(Vector2.ZERO, APPEAR, Color(c, 0.1 + 0.1 * k))
-			draw_circle(Vector2.ZERO, APPEAR * k, Color(c, 0.2))
-			draw_arc(Vector2.ZERO, APPEAR, 0, TAU, 48, Color(c, 0.85), 4.0)
+			hint.draw_circle(Vector2.ZERO, APPEAR, Color(c, 0.1 + 0.1 * k))
+			hint.draw_circle(Vector2.ZERO, APPEAR * k, Color(c, 0.2))
+			hint.draw_arc(Vector2.ZERO, APPEAR, 0, TAU, 48, Color(c, 0.85), 4.0)
 		"boulder":
 			for a: float in lanes():
 				var d := aim.rotated(a)
 				var o := d.orthogonal() * World.ROLL_R
-				draw_colored_polygon(PackedVector2Array([o, o + d * 560.0, d * 560.0 - o, -o]), Color(c, 0.1))
-				draw_colored_polygon(PackedVector2Array([o, o + d * 560.0 * k, d * 560.0 * k - o, -o]), Color(c, 0.2))
+				hint.draw_colored_polygon(PackedVector2Array([o, o + d * 560.0, d * 560.0 - o, -o]), Color(c, 0.1))
+				hint.draw_colored_polygon(PackedVector2Array([o, o + d * 560.0 * k, d * 560.0 * k - o, -o]), Color(c, 0.2))
 		"spit":
-			draw_arc(Vector2.ZERO, 70, 0, TAU * k, 40, Color("9fd86b"), 6.0)
+			hint.draw_arc(Vector2.ZERO, 70, 0, TAU * k, 40, Color("9fd86b"), 6.0)
 		"summon", "howl", "raise", "hiss", "wail", "forge", "muster", "call", "brood":
-			draw_arc(Vector2.ZERO, 120, 0, TAU * k, 48, Color(0.65, 0.5, 1, 0.8), 4.0)
+			hint.draw_arc(Vector2.ZERO, 120, 0, TAU * k, 48, Color(0.65, 0.5, 1, 0.8), 4.0)

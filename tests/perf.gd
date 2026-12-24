@@ -1,5 +1,5 @@
 extends Node
-## Замер отрисовки тяжёлой сцены: godot --windowed --disable-vsync res://tests/perf.tscn
+## Замер отрисовки тяжёлой сцены: godot --windowed --disable-vsync res://tests/perf.tscn [-- номер главы]
 
 func _ready() -> void:
 	Save.persist = false
@@ -7,7 +7,16 @@ func _ready() -> void:
 	get_window().unfocusable = true
 	var t0 := Time.get_ticks_msec()
 	var w := World.new()
+	# -- 1..9: та же толпа на земле главы, с камнями и погодой.
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty():
+		w.chapter = int(args[0]) - 1
+		w.boss_at = 1e9
+		w.spawn_t = 1e9
+		w.food_t = 1e9
 	add_child(w)
+	if w.chapter >= 0:
+		w.scenery.build(w.chapter)
 	print("создание арены, мс: ", Time.get_ticks_msec() - t0)
 	for i in 90:
 		var e := w.spawn(["shade", "bones", "raider", "wolf", "brute"][i % 5], w.hero.position + Vector2.from_angle(i * 2.4) * (60.0 + i * 5.0))

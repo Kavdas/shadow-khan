@@ -14,6 +14,20 @@ var best_times := {}
 var difficulty := "easy"
 var done := {}
 var seen: Array[String] = []
+## Клятвы, которые игрок дал: действуют в главах и в бесконечной ночи.
+var oaths: Array[String] = []
+## Летопись: подвиги, счётчики за всё время, поручения и сколько из них можно сменить.
+var feats: Array[String] = []
+var tally := {}
+var tasks: Array[Dictionary] = []
+var swaps := 1
+## Сколько ступеней горы пройдено.
+var ascent := 0
+## Мастерство героев, их облики, стартовые способности и испытание дня.
+var mastery := {}
+var looks := {}
+var opens := {}
+var daily := {}
 ## Привычные места стартовых способностей.
 var layout: Array[String]:
 	get:
@@ -31,6 +45,10 @@ var trained := false
 var volume := 0.7
 var music := 0.6
 var shake := true
+## Числа урона, яркость вспышек и крупный текст в бою.
+var numbers := true
+var flash := 1.0
+var big := false
 var fullscreen := false
 var auto_attack := true
 ## "mouse": бег правой кнопкой, QWER. "wasd": бег на WASD. Клавиши способностей лежат в binds.
@@ -38,6 +56,16 @@ var scheme := "mouse"
 var binds := Binds.DEFAULTS.duplicate(true)
 ## Тесты выключают запись, чтобы не трогать сохранение игрока.
 var persist := true
+
+## Способность, с которой герой начинает ночь: другую открывает мастерство.
+func opening(id: String) -> String:
+	return opens.get(id, Data.HEROES[id].start[0])
+
+## Места способностей перед забегом.
+func slots() -> Array[String]:
+	var out: Array[String] = []
+	out.assign(layout.map(func(a: String) -> String: return opening(hero) if a == Data.HEROES[hero].start[0] else a))
+	return out
 
 ## Стартовые места способностей персонажа.
 static func home(id: String) -> Array[String]:
@@ -82,6 +110,9 @@ func _ready() -> void:
 		volume = c.get_value("opt", "volume", volume)
 		music = c.get_value("opt", "music", music)
 		shake = c.get_value("opt", "shake", shake)
+		numbers = c.get_value("opt", "numbers", numbers)
+		flash = clampf(float(c.get_value("opt", "flash", flash)), 0.0, 1.0)
+		big = c.get_value("opt", "big", big)
 		fullscreen = c.get_value("opt", "fullscreen", fullscreen)
 		auto_attack = c.get_value("opt", "auto_attack", auto_attack)
 		scheme = c.get_value("opt", "scheme", scheme)
@@ -106,9 +137,44 @@ func _load_progress(c: ConfigFile) -> void:
 	for i in cleared:
 		var how: Variant = wins.get(i, "normal") if wins is Dictionary else "normal"
 		done[i] = how if how is String and Data.DIFFICULTY.has(how) else "normal"
+	var vows: Variant = c.get_value("run", "oaths", [])
+	if vows is Array and cleared >= Data.OATH_FROM:
+		oaths.assign(Data.OATHS.keys().filter(func(id: String) -> bool: return id in vows).slice(0, Data.OATH_MAX))
+	ascent = clampi(int(c.get_value("run", "ascent", 0)), 0, Data.STAGES)
+	_load_chronicle(c)
 	var scenes: Variant = c.get_value("run", "seen", [])
 	if scenes is Array:
 		seen.assign(scenes.filter(func(s: Variant) -> bool: return s is String))
+
+## Файл можно править руками, поэтому берём только то, что похоже на правду.
+func _load_chronicle(c: ConfigFile) -> void:
+	var dict := func(key: String) -> Dictionary:
+		var v: Variant = c.get_value("chronicle", key, {})
+		return v if v is Dictionary else {}
+	var had: Variant = c.get_value("chronicle", "feats", [])
+	if had is Array:
+		feats.assign(Chronicle.feats().keys().filter(func(id: String) -> bool: return id in had))
+	var counts: Dictionary = dict.call("tally")
+	for key: Variant in counts:
+		if key is String and counts[key] is int:
+			tally[key] = maxi(counts[key], 0)
+	var list: Variant = c.get_value("chronicle", "tasks", [])
+	if list is Array:
+		tasks.assign(list.filter(Chronicle.valid_task).slice(0, Chronicle.TASK_MAX))
+	swaps = clampi(int(c.get_value("chronicle", "swaps", 1)), 0, 1)
+	var xp: Dictionary = dict.call("mastery")
+	var worn: Dictionary = dict.call("looks")
+	var first: Dictionary = dict.call("opens")
+	for id: String in Data.HEROES:
+		if xp.get(id) is int:
+			mastery[id] = clampi(xp[id], 0, Chronicle.RANKS[-1])
+		var rank := Chronicle.rank_of(id)
+		if worn.get(id) is int and worn[id] in [1, 2] and rank >= Chronicle.LOOK_RANK[worn[id]]:
+			looks[id] = worn[id]
+		var at: int = Data.HEROES[id].pool.find(first.get(id))
+		if at in [1, 2] and rank >= Chronicle.OPEN_RANK[at]:
+			opens[id] = first[id]
+	daily = dict.call("daily")
 
 func apply() -> void:
 	TranslationServer.set_locale(lang)
@@ -136,13 +202,20 @@ func store() -> void:
 	c.set_value("run", "difficulty", difficulty)
 	c.set_value("run", "done", done)
 	c.set_value("run", "seen", seen)
+	c.set_value("run", "oaths", oaths)
+	c.set_value("run", "ascent", ascent)
 	c.set_value("run", "heroes", heroes)
 	c.set_value("run", "hero", hero)
+	for key: String in ["feats", "tally", "tasks", "swaps", "mastery", "looks", "opens", "daily"]:
+		c.set_value("chronicle", key, get(key))
 	c.set_value("opt", "layouts", layouts)
 	c.set_value("opt", "lang", lang)
 	c.set_value("opt", "volume", volume)
 	c.set_value("opt", "music", music)
 	c.set_value("opt", "shake", shake)
+	c.set_value("opt", "numbers", numbers)
+	c.set_value("opt", "flash", flash)
+	c.set_value("opt", "big", big)
 	c.set_value("opt", "fullscreen", fullscreen)
 	c.set_value("opt", "auto_attack", auto_attack)
 	c.set_value("opt", "scheme", scheme)
@@ -156,6 +229,17 @@ func submit_score(score: int) -> bool:
 	if score <= best:
 		return false
 	best = score
+	store()
+	return true
+
+## Дать клятву или отказаться от неё. Четвёртую не дают.
+func vow(id: String) -> bool:
+	if id in oaths:
+		oaths.erase(id)
+	elif oaths.size() < Data.OATH_MAX:
+		oaths.append(id)
+	else:
+		return false
 	store()
 	return true
 
