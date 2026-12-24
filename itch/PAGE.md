@@ -23,7 +23,7 @@
 | Tags | `roguelite`, `survivor-like`, `pixel-art`, `top-down`, `boss-battle`, `singleplayer`, `fantasy`, `2d` (бери варианты, которые подсказывает сайт) |
 | AI disclosure | Yes. Отметить графику, музыку и звук, текст и код |
 | Cover image | `itch/cover_en.png` |
-| Screenshots | `itch/gameplay.gif` первым, затем `en_12_super.png`, `en_19_kempir.png`, `en_10_heroes.png`, `en_14_aidahar.png`, `en_20_story.png`, `en_13_storm.png`, `en_16_dev.png`, `en_8_chapters.png`, `en_6_foes.png`, `en_11_chest.png`. Загружать по 5–6 штук: порядок после загрузки перемешивается, его нужно выставить стрелками |
+| Screenshots | `itch/gameplay.gif` первым, затем `en_21_spirits.png`, `en_12_super.png`, `en_19_kempir.png`, `en_22_fork.png`, `en_10_heroes.png`, `en_23_lair.png`, `en_13_storm.png`, `en_14_aidahar.png`, `en_24_ascent.png`, `en_25_chronicle.png`, `en_8_chapters.png`. Загружать по 5–6 штук: порядок после загрузки перемешивается, его нужно выставить стрелками |
 | Community | Comments: здесь игроки оставят отзывы |
 | Visibility | сначала Draft |
 

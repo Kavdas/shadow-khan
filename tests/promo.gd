@@ -54,6 +54,8 @@ func _ready() -> void:
 	Save.auto_attack = true
 	Save.best = 0
 	Save.best_times = {}
+	# Плашки подвигов не должны закрывать кадр.
+	Save.feats.assign(Chronicle.feats().keys())
 	Save.apply()
 	m = load("res://main.tscn").instantiate()
 	get_window().unfocusable = true
@@ -80,8 +82,8 @@ func _ready() -> void:
 	m.story.ended.emit()
 	await wait(0.5)
 	Save.gold = 940
-	Save.heroes = ["mergen", "aisulu", "batyr"] as Array[String]
-	Save.hero = "batyr"
+	Save.heroes.assign(Data.HEROES.keys())
+	Save.hero = "kobyz"
 	m.show_heroes()
 	await wait(0.3)
 	await snap("10_heroes")
@@ -119,7 +121,15 @@ func _ready() -> void:
 	Save.hero = "aisulu"
 	await horde(2, 0.85, "6_foes", 0.0)
 	await mighty("otshy", 0, ["tornado", "wall", "rain", "hook"], "12_super")
-	await mighty("baksy", 1, ["chain", "frost", "drum", "push"], "13_storm")
+	await mighty("baksy", 1, ["chain", "frost", "drum", "push"], "13_storm", false)
+	await spirits()
+	await lair()
+	await climb()
+	for k: String in Chronicle.BEASTS:
+		Save.tally["kill:" + k] = 7 + 13 * k.length()
+	m.show_chronicle("beasts")
+	await wait(0.3)
+	await snap("25_chronicle")
 	# Боссы: у каждого показан его главный приём. [имя кадра, приём, герой, секунд до снимка]
 	for d: Array in [["9_wolf", "rush", "aisulu", 0.6], ["9_warden", "rocks", "batyr", 1.2], ["5_khan", "fan", "baksy", 1.1],
 			["14_aidahar", "breath", "barys", 1.5], ["15_albasty", "wail", "mergen", 1.0], ["16_dev", "boulder", "otshy", 1.3],
@@ -129,9 +139,82 @@ func _ready() -> void:
 
 const BOSS_SHOTS := ["9_wolf", "9_warden", "5_khan", "14_aidahar", "15_albasty", "16_dev", "17_iron", "18_shadow", "19_kempir"]
 
+## Кобызшы: стая, духи и щит предков.
+func spirits() -> void:
+	Save.hero = "kobyz"
+	var foes := []
+	for i in 13:
+		var p := Vector2(540, 330) + Vector2.from_angle(i * TAU / 13.0) * (190.0 + 45.0 * (i % 3))
+		foes.append([["bones", "raider", "shade", "bones", "wolf"][i % 5], p.x, p.y])
+	var w := scene(foes, Vector2(540, 330))
+	w.places.leave()
+	for e in w.enemies:
+		e.max_hp = 160.0
+		e.hp = 160.0
+	w.hero.slots.assign(["call", "ward", "chain", "drum"])
+	for t in ["call_more", "call_more", "call_dmg", "call_dmg"]:
+		w.take_reward(t)
+	w.level = 14
+	w.kills = 318
+	w.score = 6240
+	await film(0.2)
+	w.hero.cast(0, w.hero.position + Vector2(200, 0))
+	w.hero.cast(1, w.hero.position)
+	for i in 3:
+		w.spirits.raise_ghost(5.0)
+	await film(0.9)
+	await snap("21_spirits")
+	await film(0.5)
+
+## Звери логова: беркут падает в круг, великан мечет камни.
+func lair() -> void:
+	Save.hero = "batyr"
+	var w := scene([["claw", 800, 180], ["claw", 330, 210], ["magpie", 470, 160], ["magpie", 700, 460]], Vector2(540, 350))
+	w.places.leave()
+	w.hero.slots.assign(["push", "ward", "hook", "drum"])
+	w.score = 7120
+	await wait(0.6)
+	for f: Array in [["eagle", 800, 270], ["giant", 270, 330]]:
+		w.spawn(f[0], O + Vector2(f[1], f[2])).rest = 0.0
+	w.hero.cast(1, w.hero.position)
+	await film(1.15, false)
+	await snap("23_lair")
+
+## Восхождение: развилка и защита костра.
+func climb() -> void:
+	Save.hero = "aisulu"
+	Save.ascent = 3
+	m.start_ascent(3)
+	m.hud.lesson = 4
+	var w: World = m.world
+	var a := w.ascent
+	a.tier = 2
+	a.state = "rest"
+	a.camped = true
+	a.fork()
+	a.roads[0].merge({"task": "fire", "gift": "item", "danger": "", "land": 3}, true)
+	a.roads[1].merge({"task": "race", "gift": "skill", "danger": "herd", "land": 5}, true)
+	w.hero.slots.assign(["rain", "tornado", "frost", "dash"])
+	w.bag.assign(["cloak", "shard"])
+	w.gold = 64
+	m.show_fork()
+	await wait(0.4)
+	await snap("22_fork")
+	a.go(0)
+	m.resume()
+	for i in 16:
+		await wait(0.25)
+		w.xp = 1.0
+		w.drafts = 0
+		w.hero.hp = w.hero.max_hp * 0.8
+		var e := w.nearest_enemy(w.hero.position, 420.0)
+		if e:
+			w.hero.cast(i % 4, e.position)
+	await snap("24_ascent")
+
 func duel(k: int, id: String, act: String, who: String, sec: float) -> void:
-	# В GIF попадают только змей и Кемпир: иначе она не влезает в 3 МБ или идёт рывками.
-	var keep := id in ["14_aidahar", "19_kempir"]
+	# В GIF попадает только Кемпир: иначе она не влезает в 3 МБ или идёт рывками.
+	var keep := id == "19_kempir"
 	Save.hero = who
 	m.start_run(k)
 	m.hud.lesson = 4
@@ -163,7 +246,7 @@ func duel(k: int, id: String, act: String, who: String, sec: float) -> void:
 	await film(0.5 if k == 8 else 0.2, keep)
 
 ## Все четыре способности уже супер, вокруг плотная толпа.
-func mighty(who: String, n: int, ids: Array, id: String) -> void:
+func mighty(who: String, n: int, ids: Array, id: String, keep := true) -> void:
 	Save.hero = who
 	m.start_run(n)
 	m.hud.lesson = 4
@@ -190,7 +273,7 @@ func mighty(who: String, n: int, ids: Array, id: String) -> void:
 		w.xp = 40.0
 		w.drafts = 0
 		w.finds = 0
-		await film(0.35)
+		await film(0.35, keep)
 		if i == 2:
 			await snap(id)
 
