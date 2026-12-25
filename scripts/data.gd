@@ -41,11 +41,10 @@ const ABILITIES := {
 ## Прокачка способностей: улучшение -> [способность, сколько раз можно взять].
 ## Четыре любых улучшения доводят способность до SKILL_MAX, и она становится супер-версией.
 const SKILL_MAX := 5
-## Свой предмет у каждой способности. Уровень способности -> какой уровень предмета для него нужен.
+## Свой предмет у каждой способности. До предпоследнего уровня она растёт свободно, а супер-версию открывает он, любого уровня.
 const KEYS := {"hook": "string", "wall": "flint", "push": "bell", "frost": "shard", "chain": "staff", "tornado": "cloak",
 	"drum": "stone", "rain": "fang", "idol": "bone", "swap": "mirror", "mark": "bowl", "dash": "hourglass", "call": "horn", "ward": "buckler",
 	"trap": "lasso", "sand": "scarf"}
-const KEY_RANK := {4: 1, 5: 2}
 ## Больше стольких лучников толпа сразу не присылает: от их стрел гибли раньше всего.
 const ARCHER_MAX := 4
 ## То же для змей: они плюют ядом издалека.
@@ -63,16 +62,17 @@ const WIN_GOLD := [100, 150, 200, 230, 260, 300, 340, 380, 500]
 ## Сложность, от лёгкой к тяжёлой. foe: толпа, boss: поединок, gold: золото за забег.
 ## speed: бег врагов, haste: как быстро они замахиваются, pace: темп босса,
 ## stagger: сколько босс лежит без покрова, rage: на какой доле здоровья он впадает в ярость, food: как редко падает казы.
+## firm: сколько секунд после падения способности не берут покров босса. lead: насколько точно он бьёт на опережение.
 ## start: с какой доли толпа начинает ночь, полную силу она набирает за RAMP секунд.
 const DIFFICULTY := {
 	"easy": {"foe_hp": 0.85, "foe_bite": 0.65, "boss_hp": 0.8, "boss_bite": 0.7, "crowd": 0.85, "gold": 0.8,
-		"speed": 1.0, "haste": 1.0, "pace": 1.0, "stagger": 1.0, "rage": 0.5, "food": 1.0, "start": 1.0},
-	"normal": {"foe_hp": 1.05, "foe_bite": 1.1, "boss_hp": 1.1, "boss_bite": 1.1, "crowd": 1.05, "gold": 1.0,
-		"speed": 1.0, "haste": 1.0, "pace": 1.05, "stagger": 1.0, "rage": 0.5, "food": 1.0, "start": 1.0},
-	"hard": {"foe_hp": 1.55, "foe_bite": 2.0, "boss_hp": 1.5, "boss_bite": 1.6, "crowd": 1.25, "gold": 1.5,
-		"speed": 1.12, "haste": 1.2, "pace": 1.2, "stagger": 0.75, "rage": 0.65, "food": 1.4, "start": 0.8},
-	"nightmare": {"foe_hp": 1.9, "foe_bite": 2.5, "boss_hp": 1.9, "boss_bite": 2.0, "crowd": 1.4, "gold": 2.0,
-		"speed": 1.2, "haste": 1.35, "pace": 1.35, "stagger": 0.6, "rage": 0.8, "food": 1.8, "start": 0.8},
+		"speed": 1.0, "haste": 1.0, "pace": 1.0, "firm": 2.0, "lead": 0.5, "stagger": 1.0, "rage": 0.5, "food": 1.0, "start": 1.0},
+	"normal": {"foe_hp": 1.05, "foe_bite": 1.1, "boss_hp": 1.1, "boss_bite": 0.76, "crowd": 1.05, "gold": 1.0,
+		"speed": 1.0, "haste": 1.0, "pace": 1.05, "firm": 4.0, "lead": 1.0, "stagger": 1.0, "rage": 0.5, "food": 1.0, "start": 1.0},
+	"hard": {"foe_hp": 1.55, "foe_bite": 2.0, "boss_hp": 1.3, "boss_bite": 1.1, "crowd": 1.25, "gold": 1.5,
+		"speed": 1.12, "haste": 1.2, "pace": 1.2, "firm": 5.5, "lead": 1.0, "stagger": 0.75, "rage": 0.65, "food": 1.4, "start": 0.8},
+	"nightmare": {"foe_hp": 1.9, "foe_bite": 2.5, "boss_hp": 1.55, "boss_bite": 1.5, "crowd": 1.4, "gold": 2.0,
+		"speed": 1.2, "haste": 1.35, "pace": 1.35, "firm": 6.5, "lead": 1.0, "stagger": 0.6, "rage": 0.8, "food": 1.8, "start": 0.8},
 }
 const RAMP := 210.0
 ## Кошмар открывает победа в последней главе истории.
@@ -156,6 +156,8 @@ const HEROES := {
 const BAG := 4
 const SKIP_HEAL := 50.0   # за отказ от предмета
 const ITEMS := ["mirror", "hourglass", "flint", "shard", "string", "bone", "cloak", "bell", "bowl", "fang", "staff", "stone", "horn", "buckler", "flask", "spur", "lasso", "scarf"]
+## Трофеи: пары у них нет, а в сундуках они появляются после своего подвига (Chronicle.PRIZES).
+const TROPHIES := ["paw", "bead", "plume", "amulet"]
 const RECIPES := {
 	"eye": ["mirror", "hourglass"], "storm": ["flint", "shard"], "tengri": ["string", "bone"],
 	"samruk": ["cloak", "bell"], "wolf": ["bowl", "fang"], "crown": ["staff", "stone"],
@@ -165,16 +167,16 @@ const RECIPES := {
 const ENEMIES := {
 	"shade": {"hp": 14.0, "radius": 13.0, "mass": 0.6, "speed": 96.0, "score": 3, "xp": 1, "color": Color("5b2f8f")},
 	"bones": {"hp": 26.0, "radius": 14.0, "mass": 0.8, "speed": 78.0, "score": 4, "xp": 1, "color": Color("aaa6bd")},
-	"alpha": {"hp": 4800.0, "radius": 32.0, "mass": 5.0, "speed": 135.0, "score": 300, "xp": 0, "color": Color("55447a")},
+	"alpha": {"hp": 4400.0, "radius": 32.0, "mass": 5.0, "speed": 135.0, "score": 300, "xp": 0, "color": Color("55447a")},
 	"stone": {"hp": 6400.0, "radius": 38.0, "mass": 6.0, "speed": 62.0, "score": 400, "xp": 0, "color": Color("6d6a85")},
 	"raider": {"hp": 45.0, "radius": 17.0, "mass": 1.0, "speed": 118.0, "score": 10, "xp": 2, "color": Color("c2486a")},
 	"archer": {"hp": 32.0, "radius": 15.0, "mass": 0.8, "speed": 100.0, "score": 15, "xp": 3, "color": Color("a05cc9")},
-	"khan": {"hp": 7200.0, "radius": 34.0, "mass": 5.0, "speed": 82.0, "score": 500, "xp": 0, "color": Color("5b2f77")},
+	"khan": {"hp": 5300.0, "radius": 34.0, "mass": 5.0, "speed": 82.0, "score": 500, "xp": 0, "color": Color("5b2f77")},
 	"aidahar": {"hp": 8400.0, "radius": 40.0, "mass": 6.0, "speed": 72.0, "score": 600, "xp": 0, "color": Color("1f8a84")},
 	"albasty": {"hp": 10500.0, "radius": 30.0, "mass": 4.5, "speed": 125.0, "score": 700, "xp": 0, "color": Color("c98a2b")},
 	"dev": {"hp": 12500.0, "radius": 40.0, "mass": 7.0, "speed": 82.0, "score": 800, "xp": 0, "color": Color("a8623f")},
-	"iron": {"hp": 14500.0, "radius": 40.0, "mass": 7.0, "speed": 105.0, "score": 900, "xp": 0, "color": Color("6d6a85")},
-	"shadow": {"hp": 15000.0, "radius": 28.0, "mass": 4.6, "speed": 165.0, "score": 1000, "xp": 0, "color": Color("5b2f8f")},
+	"iron": {"hp": 12800.0, "radius": 40.0, "mass": 7.0, "speed": 105.0, "score": 900, "xp": 0, "color": Color("6d6a85")},
+	"shadow": {"hp": 12500.0, "radius": 28.0, "mass": 4.6, "speed": 165.0, "score": 1000, "xp": 0, "color": Color("5b2f8f")},
 	"kempir": {"hp": 18500.0, "radius": 42.0, "mass": 7.0, "speed": 100.0, "score": 1500, "xp": 0, "color": Color("541d30")},
 	"ironclad": {"hp": 60.0, "radius": 17.0, "mass": 1.3, "speed": 86.0, "score": 28, "xp": 5, "color": Color("aaa6bd")},
 	"moth": {"hp": 11.0, "radius": 11.0, "mass": 0.4, "speed": 158.0, "score": 4, "xp": 1, "color": Color("9a5fe0")},
@@ -313,6 +315,9 @@ const CAMP := {
 	"camp_hp": [5, 60], "camp_dmg": [5, 80], "camp_armor": [4, 90],
 	"camp_speed": [3, 70], "camp_magnet": [3, 50], "camp_gold": [4, 80], "camp_reroll": [2, 120],
 }
+
+static func is_thing(id: String) -> bool:
+	return id in ITEMS or id in RECIPES or id in TROPHIES
 
 ## Рецепт, в который входит предмет.
 static func recipe_of(id: String) -> String:

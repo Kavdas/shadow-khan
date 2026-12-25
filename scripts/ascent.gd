@@ -313,6 +313,8 @@ func clear() -> void:
 	world.pools.clear()
 	world.shots.clear()
 	for e in world.enemies:
+		if e.haul > 0:
+			world._take({"what": "gold", "value": e.haul})
 		e.fled = true
 		e.dead = true
 	if fire:

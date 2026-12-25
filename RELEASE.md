@@ -2,6 +2,18 @@
 
 Требования магазинов проверены 22.12.2026. Перед оплатой и подачей перечитай страницы по ссылкам.
 
+## Готовые архивы
+
+`./build.sh` прогоняет тесты и складывает в `build/` три архива, `tools/pack.py` сверяет их с лимитами площадок:
+
+| Архив | Куда | Размер (0.20) |
+|---|---|---|
+| `shadow-khan-web.zip` | itch.io (играть в браузере), CrazyGames, GitHub Pages | 14 МБ, 10 файлов |
+| `shadow-khan-windows.zip` | itch.io (скачать), Steam | 41 МБ |
+| `shadow-khan-linux.zip` | itch.io (скачать), Steam | 34 МБ |
+
+У exe есть значок, название и версия, но нет цифровой подписи: Windows при первом запуске покажет предупреждение SmartScreen. Подпись платная, через Steam она не нужна.
+
 ## 1. itch.io: первые игроки
 
 - [ ] 5–10 знакомых прошли прототип. Смотри, начинают ли они второй забег сами.
@@ -28,7 +40,7 @@
 - [ ] Анкета о контенте: раздел об ИИ касается прежде всего контента в игре (арт, звук, тексты, перевод). Тексты этого прототипа написаны ИИ, код и рисованная им графика, музыка и звуки тоже. Опиши это честно, если они останутся.
 - [ ] Вписать App ID и Depot ID в `steam/app_build.vdf`, загрузить сборку через steamcmd.
 - [ ] Поставить аддон GodotSteam. `scripts/platform.gd` подхватит его сам, но с настоящим Steam это ещё не проверено.
-- [ ] Завести достижения: `FIRST_WIN`, `BOSS_alpha`, `BOSS_stone`, `BOSS_khan`, `BOSS_aidahar`, `BOSS_albasty`, `BOSS_dev`, `BOSS_iron`, `BOSS_shadow`, `BOSS_kempir`, `STORY_END` (финал истории), `SUPER` (первая супер-способность), `FORGE` (первый легендарный предмет) и `COMBO_` + `IMPACT`, `BORDER`, `FIREHOOK`, `SPREAD`, `STEAM`, `SHATTER`, `CONDUCT`, `FIREDASH`, `FIRESTORM`, `FIRERAIN`, `DETONATE`, `HUNT`, `ICESTORM`, `HAIL`, `ICEHOOK`, `SHARDS`, `ICEDASH`, `THUNDER`, `ROD`, `RESOUND`, `GUST`, `VOLLEY`, `STORMHUNT`.
+- [ ] Завести достижения (72, список собран из `Chronicle.feats()` в версии 0.20): `BOSS_alpha`, `BOSS_stone`, `BOSS_khan`, `BOSS_aidahar`, `BOSS_albasty`, `BOSS_dev`, `BOSS_iron`, `BOSS_shadow`, `BOSS_kempir`, `FIRST_WIN`, `STORY_END`, `SUPER`, `FORGE`, `KILLS_1`, `KILLS_2`, `ELITES`, `BEAR`, `LAIR`, `PLACES`, `FREED`, `RUNES`, `LEVEL`, `LEAN`, `CURSED`, `SWORN`, `HARD`, `NIGHTMARE`, `LONG_NIGHT`, `HEROES`, `TASKS`, `DAILY`, `MASTER`, `ASCENT`, `SUMMIT`, `COMBO_FIREHOOK`, `COMBO_SPREAD`, `COMBO_FIRESTORM`, `COMBO_FIRERAIN`, `COMBO_DETONATE`, `COMBO_FIREDASH`, `COMBO_STEAM`, `COMBO_SHATTER`, `COMBO_CONDUCT`, `COMBO_ICESTORM`, `COMBO_HAIL`, `COMBO_ICEHOOK`, `COMBO_SHARDS`, `COMBO_ICEDASH`, `COMBO_THUNDER`, `COMBO_ROD`, `COMBO_RESOUND`, `COMBO_GUST`, `COMBO_VOLLEY`, `COMBO_STORMHUNT`, `COMBO_BORDER`, `COMBO_IMPACT`, `COMBO_HUNT`, `COMBO_POWDER`, `COMBO_FIREWOLF`, `COMBO_ICEWOLF`, `COMBO_HOWL`, `COMBO_PREY`, `COMBO_FIREWARD`, `COMBO_ICEWARD`, `COMBO_VOLTWARD`, `COMBO_FIRETRAP`, `COMBO_ICETRAP`, `COMBO_BAIT`, `COMBO_GLASS`, `COMBO_BURAN`, `COMBO_DRYSTORM`, `COMBO_QUICKSAND`.
 - [Steam Direct](https://partner.steamgames.com/steamdirect), [взнос](https://partner.steamgames.com/doc/gettingstarted/appfee), [выпуск](https://partner.steamgames.com/doc/store/releasing), [анкета](https://partner.steamgames.com/doc/gettingstarted/contentsurvey), [загрузка](https://partner.steamgames.com/doc/sdk/uploading)
 
 ## Чего не хватает для платной версии
@@ -37,5 +49,5 @@
 - [x] 9 глав с боссами и финалом, орда, прокачка между забегами
 - [ ] Больше врагов и способностей, улучшение самих способностей
 - [ ] Обучение, управление с геймпада
-- [ ] Проверка на Windows и на слабых компьютерах
-- [ ] Лицензии Godot и его компонентов в титрах
+- [ ] Проверка на Windows и на слабых компьютерах. Сборка готова, но на Windows её ещё никто не запускал
+- [x] Лицензии Godot и его компонентов: «Настройки → Об игре» и `LICENSES.txt` в каждом архиве

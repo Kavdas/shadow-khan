@@ -29,7 +29,7 @@ func _draw() -> void:
 	var r := Rect2(1268 - wide * slide, 254 if low else 12, wide, 66)
 	r.position = r.position.round()
 	draw_style_box(box, r)
-	draw_rect(Rect2(r.position + Vector2(6, 6), Vector2(5, r.size.y - 12)), {"FEAT": Color("f2c14e"), "TASK": Color("5fd6b8"), "RANK": Color("d3b0ff")}[now.kind])
+	draw_rect(Rect2(r.position + Vector2(6, 6), Vector2(5, r.size.y - 12)), {"FEAT": Color("f2c14e"), "TASK": Color("5fd6b8"), "RANK": Color("d3b0ff"), "GIFT": Color("8fdcff")}[now.kind])
 	draw_string(Hud.SMALL, r.position + Vector2(22, 27), tr("TOAST_" + now.kind), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("aaa6bd"))
 	draw_string(Hud.SMALL, r.position + Vector2(22, 51), now.what, HORIZONTAL_ALIGNMENT_LEFT, 398, 18, Color("f5ecd8"))
 	if now.gold > 0:

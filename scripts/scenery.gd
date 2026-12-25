@@ -21,6 +21,9 @@ const TEX := {
 	"ribs_9": preload("res://art/prop_ribs_9.png"), "tooth_9": preload("res://art/prop_tooth_9.png"),
 	"pond_1": preload("res://art/prop_pond_1.png"), "pond_4": preload("res://art/prop_pond_4.png"), "pond_5": preload("res://art/prop_pond_5.png")}
 
+const NONE := {}
+const EMPTY := []
+
 var world: World
 var solids: Array[Dictionary] = []
 var ponds: Array[Dictionary] = []
@@ -65,7 +68,7 @@ func build(land: int) -> void:
 		var r: float = SOLID[id.get_slice("_", 0)]
 		var pic := _picture(id, p, r)
 		pic.flip_h = rng.randf() < 0.5
-		solids.append({"pos": p, "r": r, "node": pic, "off": false})
+		solids.append({"pos": p, "r": r, "node": pic, "off": false, "wide": pic.texture.get_width() + 8.0, "tall": pic.texture.get_height() * 2.0 + 6.0, "fade": 1.0})
 	on = true
 	_index()
 
@@ -106,10 +109,10 @@ func show_all(yes: bool, inside := Rect2()) -> void:
 
 func at(p: Vector2, r: float) -> Dictionary:
 	if on:
-		for s: Dictionary in cells.get(Vector2i(floori(p.x / CELL), floori(p.y / CELL)), []):
+		for s: Dictionary in cells.get(Vector2i(floori(p.x / CELL), floori(p.y / CELL)), EMPTY):
 			if p.distance_squared_to(s.pos) < (s.r + r) * (s.r + r):
 				return s
-	return {}
+	return NONE
 
 ## Выталкивает точку из камня наружу по кратчайшему пути.
 func push(p: Vector2, r: float) -> Vector2:
@@ -133,8 +136,10 @@ func slide(was: Vector2, next: Vector2, r: float) -> Vector2:
 
 ## Дерево или камень перед героем тает, чтобы его было видно.
 func step(delta: float) -> void:
+	var me := world.hero.position
 	for s in solids:
-		var d: Vector2 = world.hero.position - s.pos
-		var tall: float = s.node.texture.get_height() * 2.0
-		var hides: bool = d.y < 4.0 and d.y > -tall - 6.0 and absf(d.x) < s.node.texture.get_width() + 8.0
-		s.node.modulate.a = move_toward(s.node.modulate.a, 0.4 if hides else 1.0, delta * 5.0)
+		var d: Vector2 = me - s.pos
+		var hides: bool = absf(d.x) < s.wide and d.y < 4.0 and d.y > -s.tall
+		if hides or s.fade < 1.0:
+			s.fade = move_toward(s.fade, 0.4 if hides else 1.0, delta * 5.0)
+			s.node.modulate.a = s.fade

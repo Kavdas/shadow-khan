@@ -2,6 +2,9 @@ extends Node
 ## Настройки и рекорд. Файл user://save.cfg подходит для Steam Cloud.
 
 const PATH := "user://save.cfg"
+## Прошлая запись и недописанная новая. Повреждённый файл откладывается рядом с пометкой broken.
+const SPARE := "user://save.bak.cfg"
+const DRAFT := "user://save.tmp.cfg"
 const LAYOUT: Array[String] = ["hook", "", "", ""]
 var best := 0
 ## Сколько глав пройдено, золото для юрты и купленные там улучшения (id -> уровень).
@@ -56,6 +59,8 @@ var scheme := "mouse"
 var binds := Binds.DEFAULTS.duplicate(true)
 ## Тесты выключают запись, чтобы не трогать сохранение игрока.
 var persist := true
+## Файл на диске цел: только такой можно откладывать про запас.
+var sound := false
 
 ## Способность, с которой герой начинает ночь: другую открывает мастерство.
 func opening(id: String) -> String:
@@ -77,52 +82,77 @@ func _ready() -> void:
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(1, "Music")
 	lang = "ru" if OS.get_locale_language() in ["ru", "kk", "be", "uk", "ky"] else "en"
-	var c := ConfigFile.new()
-	if c.load(PATH) == OK:
-		best = c.get_value("run", "best", 0)
-		cleared = clampi(int(c.get_value("run", "cleared", 0)), 0, Data.CHAPTERS.size())
-		gold = maxi(int(c.get_value("run", "gold", 0)), 0)
-		_load_progress(c)
-		var bought: Variant = c.get_value("run", "heroes", [])
-		if bought is Array:
-			for id: String in Data.HEROES:
-				if id in bought and id not in heroes:
-					heroes.append(id)
-		var chosen: Variant = c.get_value("run", "hero", hero)
-		if chosen is String and chosen in heroes:
-			hero = chosen
-		# До 0.8 раскладка была одна, для Мергена.
-		var saved: Variant = c.get_value("opt", "layouts", {"mergen": c.get_value("opt", "layout", [])})
-		if saved is Dictionary:
-			for id: String in Data.HEROES:
-				var places: Variant = saved.get(id)
-				var own := home(id)
-				if places is Array and places.size() == 4 and own.all(func(a: String) -> bool: return a in places):
-					# До 0.9 у героя сразу было три способности: оставляем место только стартовой.
-					own.assign(places.map(func(a: String) -> String: return a if a in Data.HEROES[id].start else ""))
-					layouts[id] = own
-		var had: Variant = c.get_value("run", "camp", {})
-		if had is Dictionary:
-			for id: String in Data.CAMP:
-				camp[id] = clampi(int(had.get(id, 0)), 0, Data.CAMP[id][0])
-		lang = c.get_value("opt", "lang", lang)
-		trained = c.get_value("run", "trained", best > 0)
-		volume = c.get_value("opt", "volume", volume)
-		music = c.get_value("opt", "music", music)
-		shake = c.get_value("opt", "shake", shake)
-		numbers = c.get_value("opt", "numbers", numbers)
-		flash = clampf(float(c.get_value("opt", "flash", flash)), 0.0, 1.0)
-		big = c.get_value("opt", "big", big)
-		fullscreen = c.get_value("opt", "fullscreen", fullscreen)
-		auto_attack = c.get_value("opt", "auto_attack", auto_attack)
-		scheme = c.get_value("opt", "scheme", scheme)
-		if not binds.has(scheme):
-			scheme = "mouse"
-		for id: String in binds:
-			var list: Variant = c.get_value("binds", id, [])
-			if Binds.valid(list, id):
-				binds[id] = list
+	var c := read(PATH, SPARE)
+	if c:
+		restore(c)
 	apply()
+
+## Читает сохранение, а если оно повреждено или пропало, берёт прошлую запись.
+func read(path: String, spare: String) -> ConfigFile:
+	var c := _open(path)
+	sound = c != null
+	if c:
+		return c
+	if FileAccess.file_exists(path):
+		push_warning("Сохранение повреждено, берём прошлую запись")
+		DirAccess.copy_absolute(path, path.get_basename() + ".broken.cfg")
+	return _open(spare)
+
+## Обрыв питания оставляет пустой или обрезанный файл: он «открывается», но забега в нём нет.
+static func _open(path: String) -> ConfigFile:
+	var c := ConfigFile.new()
+	return c if FileAccess.file_exists(path) and c.load(path) == OK and c.has_section("run") else null
+
+## Число из файла: вместо мусора берём запасное значение.
+static func num(v: Variant, spare := 0.0) -> float:
+	return float(v) if (v is int or v is float) and is_finite(v) else spare
+
+static func flag(v: Variant, spare: bool) -> bool:
+	return v if v is bool else spare
+
+func restore(c: ConfigFile) -> void:
+	best = maxi(int(num(c.get_value("run", "best", 0))), 0)
+	cleared = clampi(int(num(c.get_value("run", "cleared", 0))), 0, Data.CHAPTERS.size())
+	gold = maxi(int(num(c.get_value("run", "gold", 0))), 0)
+	_load_progress(c)
+	var bought: Variant = c.get_value("run", "heroes", [])
+	if bought is Array:
+		for id: String in Data.HEROES:
+			if id in bought and id not in heroes:
+				heroes.append(id)
+	var chosen: Variant = c.get_value("run", "hero", hero)
+	if chosen is String and chosen in heroes:
+		hero = chosen
+	# До 0.8 раскладка была одна, для Мергена.
+	var saved: Variant = c.get_value("opt", "layouts", {"mergen": c.get_value("opt", "layout", [])})
+	if saved is Dictionary:
+		for id: String in Data.HEROES:
+			var places: Variant = saved.get(id)
+			var own := home(id)
+			if places is Array and places.size() == 4 and own.all(func(a: String) -> bool: return a in places):
+				# До 0.9 у героя сразу было три способности: оставляем место только стартовой.
+				own.assign(places.map(func(a: String) -> String: return a if a in Data.HEROES[id].start else ""))
+				layouts[id] = own
+	var had: Variant = c.get_value("run", "camp", {})
+	if had is Dictionary:
+		for id: String in Data.CAMP:
+			camp[id] = clampi(int(num(had.get(id, 0))), 0, Data.CAMP[id][0])
+	var tongue: Variant = c.get_value("opt", "lang", lang)
+	if tongue is String and tongue in ["ru", "en"]:
+		lang = tongue
+	trained = flag(c.get_value("run", "trained", best > 0), best > 0)
+	volume = clampf(num(c.get_value("opt", "volume", volume), volume), 0.0, 1.0)
+	music = clampf(num(c.get_value("opt", "music", music), music), 0.0, 1.0)
+	flash = clampf(num(c.get_value("opt", "flash", flash), flash), 0.0, 1.0)
+	for key: String in ["shake", "numbers", "big", "fullscreen", "auto_attack"]:
+		set(key, flag(c.get_value("opt", key, get(key)), get(key)))
+	var how: Variant = c.get_value("opt", "scheme", scheme)
+	if how is String and binds.has(how):
+		scheme = how
+	for id: String in binds:
+		var list: Variant = c.get_value("binds", id, [])
+		if Binds.valid(list, id):
+			binds[id] = list
 
 ## До 0.10 сложность была одна, нынешняя «обычная»: прежние победы и рекорд остаются за ней.
 func _load_progress(c: ConfigFile) -> void:
@@ -132,15 +162,15 @@ func _load_progress(c: ConfigFile) -> void:
 	var times: Variant = c.get_value("run", "best_times", {"normal": c.get_value("run", "best_time", 0)})
 	var wins: Variant = c.get_value("run", "done", {})
 	for id: String in Data.DIFFICULTY:
-		if times is Dictionary and int(times.get(id, 0)) > 0:
-			best_times[id] = int(times[id])
+		if times is Dictionary and int(num(times.get(id, 0))) > 0:
+			best_times[id] = int(num(times[id]))
 	for i in cleared:
 		var how: Variant = wins.get(i, "normal") if wins is Dictionary else "normal"
 		done[i] = how if how is String and Data.DIFFICULTY.has(how) else "normal"
 	var vows: Variant = c.get_value("run", "oaths", [])
 	if vows is Array and cleared >= Data.OATH_FROM:
 		oaths.assign(Data.OATHS.keys().filter(func(id: String) -> bool: return id in vows).slice(0, Data.OATH_MAX))
-	ascent = clampi(int(c.get_value("run", "ascent", 0)), 0, Data.STAGES)
+	ascent = clampi(int(num(c.get_value("run", "ascent", 0))), 0, Data.STAGES)
 	_load_chronicle(c)
 	var scenes: Variant = c.get_value("run", "seen", [])
 	if scenes is Array:
@@ -161,7 +191,7 @@ func _load_chronicle(c: ConfigFile) -> void:
 	var list: Variant = c.get_value("chronicle", "tasks", [])
 	if list is Array:
 		tasks.assign(list.filter(Chronicle.valid_task).slice(0, Chronicle.TASK_MAX))
-	swaps = clampi(int(c.get_value("chronicle", "swaps", 1)), 0, 1)
+	swaps = clampi(int(num(c.get_value("chronicle", "swaps", 1), 1.0)), 0, 1)
 	var xp: Dictionary = dict.call("mastery")
 	var worn: Dictionary = dict.call("looks")
 	var first: Dictionary = dict.call("opens")
@@ -169,7 +199,7 @@ func _load_chronicle(c: ConfigFile) -> void:
 		if xp.get(id) is int:
 			mastery[id] = clampi(xp[id], 0, Chronicle.RANKS[-1])
 		var rank := Chronicle.rank_of(id)
-		if worn.get(id) is int and worn[id] in [1, 2] and rank >= Chronicle.LOOK_RANK[worn[id]]:
+		if worn.get(id) is int and worn[id] in [1, 2, 3] and Chronicle.look_open(id, worn[id]):
 			looks[id] = worn[id]
 		var at: int = Data.HEROES[id].pool.find(first.get(id))
 		if at in [1, 2] and rank >= Chronicle.OPEN_RANK[at]:
@@ -221,9 +251,22 @@ func store() -> void:
 	c.set_value("opt", "scheme", scheme)
 	for id: String in binds:
 		c.set_value("binds", id, binds[id])
-	var err := c.save(PATH)
+	var err := write(c, PATH, SPARE, DRAFT)
 	if err != OK:
 		push_warning("Не удалось сохранить настройки: %s" % error_string(err))
+
+## Сначала пишет рядом, потом подменяет: сбой посреди записи не портит прежний файл.
+func write(c: ConfigFile, path: String, spare: String, draft: String) -> Error:
+	var err := c.save(draft)
+	if err != OK:
+		return err
+	if sound and FileAccess.file_exists(path):
+		DirAccess.rename_absolute(path, spare)
+	err = DirAccess.rename_absolute(draft, path)
+	if err != OK:
+		err = c.save(path)
+	sound = err == OK
+	return err
 
 func submit_score(score: int) -> bool:
 	if score <= best:

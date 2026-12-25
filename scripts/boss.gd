@@ -1,7 +1,9 @@
 class_name Boss
 extends Enemy
 ## Боссы глав: волк Кокжал, каменный Страж, Хан Теней, змей Айдахар, Албасты, одноглазый дэв, Шойынкулак, тень героя и Жалмауыз Кемпир. Пока цел покров, урон слабый и босса не сбить.
-## Покров снимают только комбо и огонь; без него босс падает и открыт для урона.
+## Покров снимают комбо и огонь; без него босс падает и открыт для урона. Поднявшись, он закаляет покров:
+## способности его не берут, пока не выйдет время, а ошибка самого босса рвёт покров всегда.
+## Кто долго бежит по одной дуге, того босс бьёт на опережение: стоит свернуть, и он снова целится в героя.
 
 const BODY := preload("res://art/khan.png")
 const GLAIVE := preload("res://art/glaive.png")
@@ -16,7 +18,13 @@ const SHADOWS := {"bow": preload("res://art/shadow_bow.png"), "knives": preload(
 const HEADS: Array[Texture2D] = [preload("res://art/kempir.png"), preload("res://art/kempir_2.png"), preload("res://art/kempir_3.png")]
 const HAMMER := preload("res://art/hammer.png")
 const SHIELD_MAX := 4
-const STAGGER := 4.0
+const STAGGER := 3.8
+## Какая доля урона проходит сквозь покров и какая без него.
+const SHROUD := 0.6
+const OPEN := 1.4
+## Каждое следующее падение короче на столько, но не короче доли TIRED_MIN.
+const TIRED := 0.08
+const TIRED_MIN := 0.7
 const SWEEP := 135.0
 const SLAM := 115.0
 const QUAKE := 185.0
@@ -54,6 +62,9 @@ const KITS := {
 var cap := SHIELD_MAX
 var shield := SHIELD_MAX
 var stagger := 0.0
+var firm_t := 0.0    # сколько ещё закалён покров
+var falls := 0       # сколько раз босс уже падал
+var said_firm := 0.0
 var phase := 1
 var spot := Vector2.ZERO
 var last_act := ""
@@ -62,6 +73,13 @@ var age := 0.0
 ## Кадры листа: 4 шага, на коленях, замах, удар.
 const COLS := 7
 var summon_cd := 3.0
+var calls := 0       # сколько раз звал подмогу
+## После стольких призывов подмога приходит пустой: тянуть поединок ради опыта незачем.
+const CALLS := 4
+var trail := Vector2.ZERO   # куда герой бежал только что
+var steady := 0.0           # сколько секунд он не сворачивает
+var said_read := 0.0
+const STEADY := 1.4
 var gulp := 0.0      # урон, полученный за один выдох
 var breath_t := 0.0
 
@@ -84,15 +102,28 @@ func damage(amount: float) -> void:
 			rest = 1.5
 			world.text(position + Vector2(0, -125), tr("CHOKED"), Color("9fd86b"), 27, 1.0)
 			crack(2)
-	super(amount * (0.45 if shield > 0 else 1.4))
+	super(amount * (SHROUD if shield > 0 else OPEN))
 
+## Удар способностью или комбо. Закалённый покров его выдерживает.
+func strain(n: int) -> void:
+	if gone:
+		return   # исчезнувшую Албасты вслепую не достать
+	if firm_t <= 0.0:
+		crack(n)
+	elif said_firm <= 0.0 and not dead:
+		said_firm = 1.6
+		world.text(position + Vector2(0, -95), tr("FIRM"), Color("f2c14e"), 20)
+
+## Покров рвётся, даже закалённый: босс ошибся сам.
 func crack(n: int) -> void:
 	if dead or shield <= 0:
 		return
 	shield = maxi(shield - n, 0)
 	world.burst(position, Color("a884ff"), 14)
 	if shield == 0:
-		stagger = STAGGER * world.tune("stagger")
+		stagger = STAGGER * world.tune("stagger") * maxf(1.0 - TIRED * falls, TIRED_MIN)
+		falls += 1
+		firm_t = 0.0
 		act = ""
 		gone = false
 		push_vel = Vector2.ZERO
@@ -146,6 +177,34 @@ func launch(impulse: Vector2) -> void:
 	else:
 		super(impulse * 1.8)
 
+## Под покровом его не швырнуть, как бы сильно ни толкали.
+func thrown() -> bool:
+	return shield <= 0 and super()
+
+## Запоминает, как бежит герой. Поворот или остановка сбивают прицел на опережение.
+func _watch(delta: float) -> void:
+	var v := world.hero.vel
+	trail = trail.lerp(v, minf(delta * 3.0, 1.0))
+	said_read = maxf(said_read - delta, 0.0)
+	if v.length() > 120.0 and v.dot(trail) > 0.8 * v.length() * trail.length():
+		steady = minf(steady + delta, STEADY)
+		if steady == STEADY and said_read <= 0.0 and not gone:
+			said_read = 14.0
+			world.text(position + Vector2(0, -120), tr("READS"), Color("ffb347"), 20, 1.6)
+	else:
+		steady = maxf(steady - delta * 6.0, 0.0)
+
+## Где герой окажется через sec секунд, если так и не свернёт.
+func foresee(sec: float) -> Vector2:
+	var hero := world.hero
+	var k := clampf((steady - 0.7) / (STEADY - 0.7), 0.0, 1.0) * world.tune("lead")
+	var bend := clampf(trail.angle_to(hero.vel) * 1.5 * sec, -0.8, 0.8) if hero.vel != Vector2.ZERO else 0.0
+	return world.clamp_pos(hero.position + hero.vel.rotated(bend) * sec * k, hero.radius)
+
+## Куда целиться, чтобы снаряд с такой скоростью встретил бегущего.
+func _ahead(speed_to: float, delay := 0.0) -> Vector2:
+	return foresee(delay + minf(position.distance_to(world.hero.position) / speed_to, 1.0))
+
 func start_hook() -> void:
 	if gone or _caught():
 		return
@@ -155,8 +214,11 @@ func start_hook() -> void:
 		super()
 
 func step(delta: float) -> void:
+	said_firm = maxf(said_firm - delta, 0.0)
+	_watch(delta)
 	if shield > 0:
 		stun_t = 0.0
+		firm_t = maxf(firm_t - delta, 0.0)
 	else:
 		stagger -= delta
 		stun_t = maxf(stun_t, 0.05)
@@ -164,8 +226,7 @@ func step(delta: float) -> void:
 			shield = cap
 			stun_t = 0.0
 			hooked = false
-			rest = 0.7
-			world.ring(position, 90.0, Color("6a3fd0"))
+			_rise()
 	super(delta)
 	_push_hero()
 	if not dead and (phase == 1 and hp < max_hp * (maxf(world.tune("rage"), 0.66) if kind == "kempir" else world.tune("rage")) or kind == "kempir" and phase == 2 and hp < max_hp * 0.33):
@@ -183,6 +244,21 @@ func step(delta: float) -> void:
 			world.text(position + Vector2(0, -110), tr("RAGE"), Color("ff6b6b"), 38, 1.6)
 			world.shake(10.0)
 			Sfx.play("voice_" + kind, 1.12)
+
+## Поднялся: закаляет покров и сразу отвечает. На лёгкой сложности сначала даёт отойти.
+func _rise() -> void:
+	firm_t = world.tune("firm")
+	push_vel = Vector2.ZERO
+	world.ring(position, 120.0, Color("f2c14e"))
+	world.text(position + Vector2(0, -95), tr("RISEN"), Color("f2c14e"), 27, 1.2)
+	Sfx.play("voice_" + kind, 1.05)
+	act = ""
+	act_t = 0.0
+	rest = 0.7
+	if world.difficulty != "easy":
+		var hero := world.hero
+		facing = position.direction_to(hero.position)
+		_begin(KITS[kind].near if position.distance_to(hero.position) < SWEEP else KITS[kind].rage)
 
 ## Хан не закрывает героя собой: тот выскальзывает из-под него.
 func _push_hero() -> void:
@@ -228,10 +304,10 @@ func _think(delta: float, hero: Hero) -> void:
 		if act == "appear" and act_t > 0.45:
 			facing = position.direction_to(hero.position)
 		if act in ["leap", "pound"] and act_t > 0.5:
-			spot = world.clamp_pos(hero.position, radius)
+			spot = world.clamp_pos(foresee(0.5 / haste), radius)
 		elif act in ["fan", "breath", "boulder", "gust", "volley", "spew"] and act_t > 0.25 or act in ["rush", "lunge"] and act_t > 0.16:
 			# Волк целится с упреждением: от броска уходят в последний миг, а не заранее.
-			aim = position.direction_to(hero.position + (hero.vel * 0.22 if act in ["rush", "lunge"] else Vector2.ZERO))
+			aim = position.direction_to(_target(hero))
 			facing = aim
 		if act_t <= 0.0:
 			_release(hero)
@@ -244,11 +320,22 @@ func _think(delta: float, hero: Hero) -> void:
 	if rest <= 0.0:
 		_begin(_choose(to.length()))
 
+## Точка прицела: с какой скоростью летит удар и сколько ещё длится замах.
+func _target(hero: Hero) -> Vector2:
+	match act:
+		"rush": return hero.position + hero.vel * 0.22 if steady < 0.7 else _ahead(880.0, 0.16)
+		"lunge": return hero.position + hero.vel * 0.22 if steady < 0.7 else _ahead(1150.0, 0.16)
+		"fan": return _ahead(340.0, 0.25)
+		"volley": return _ahead({"knives": 380.0, "staff": 225.0, "kobyz": 300.0, "lance": 540.0, "mace": 330.0}.get(hero.weapon, 480.0), 0.25)
+		"boulder": return _ahead(540.0, 0.25)
+		"breath": return foresee(0.7)
+	return hero.position
+
 ## Выдох змея: конус медленно ползёт за героем, на земле остаются лужи яда.
 func _breathe(delta: float, hero: Hero) -> void:
 	act_t -= delta
 	breath_t -= delta
-	aim = Vector2.from_angle(rotate_toward(aim.angle(), position.angle_to_point(hero.position), 0.55 * delta))
+	aim = Vector2.from_angle(rotate_toward(aim.angle(), position.angle_to_point(foresee(0.5)), 0.55 * delta))
 	facing = aim
 	for i in 2:
 		var d := aim.rotated(randf_range(-BREATH_HALF, BREATH_HALF))
@@ -325,7 +412,7 @@ func _spew(delta: float, hero: Hero) -> void:
 	if breath_t <= 0.0:
 		breath_t = 0.17 - 0.03 * phase
 		var from := position + Vector2(randf_range(-60, 60), randf_range(-60, -20))
-		world.add_shot(from, from.direction_to(hero.position + hero.vel * randf_range(0.0, 0.5)).rotated(randf_range(-0.12, 0.12)) * 380.0, 10.0, false, true)
+		world.add_shot(from, from.direction_to(hero.position + hero.vel * randf_range(0.0, 0.5) if steady < 0.7 or randf() < 0.4 else _ahead(380.0)).rotated(randf_range(-0.12, 0.12)) * 380.0, 10.0, false, true)
 	if act_t <= 0.0:
 		act = ""
 		rest = 0.7
@@ -355,7 +442,7 @@ func _volley(hero: Hero) -> void:
 				shot.call(aim.rotated((i - 2) * 0.32), 330.0, 17.0, "wave")
 		"pot":
 			for i in 2 + phase:
-				world.strike(hero.position + (hero.vel * 0.4 if i == 0 else Vector2.from_angle(randf() * TAU) * randf_range(90, 220)), 66.0, 0.75 + 0.1 * i, 18.0)
+				world.strike(foresee(0.75) + (hero.vel * 0.4 if i == 0 and steady < 0.7 else Vector2.ZERO if i == 0 else Vector2.from_angle(randf() * TAU) * randf_range(90, 220)), 66.0, 0.75 + 0.1 * i, 18.0)
 				world.strikes.back().ember = 3.0
 		"claws":
 			for i in 3:
@@ -400,14 +487,18 @@ func _choose(dist: float) -> String:
 	var pool: Array = kit.far.duplicate()
 	if phase >= 2:
 		pool.append(kit.rage)
-	pool.erase(last_act)
+	# Бегущего по дальнему кругу не затянуть и не достать дыханием: бьёт тем, что долетит.
+	if steady >= STEADY and dist > 250.0:
+		pool = pool.filter(func(what: String) -> bool: return what not in ["suck", "breath"])
+	if pool.size() > 1:
+		pool.erase(last_act)
 	return pool.pick_random()
 
 func _begin(what: String) -> void:
 	act = what
 	last_act = what
 	act_t = LENGTH[what]
-	aim = facing
+	aim = position.direction_to(foresee(act_t)) if what == "rays" else facing
 	spot = world.hero.position
 	gulp = 0.0
 	volleys = phase + 1 if what == "rush" else phase if what == "fan" else phase + 1 if what in ["vanish", "lunge", "volley"] else phase if what == "rays" else phase + 1 if what == "pound" else 1
@@ -441,7 +532,7 @@ func _release(hero: Hero) -> void:
 			Sfx.play("push", 0.6)
 			# Вместе с ветром летят камни.
 			for i in 2 + phase:
-				world.strike(hero.position + aim * 60.0 + Vector2.from_angle(randf() * TAU) * randf_range(0, 170), 70.0, 0.7 + 0.25 * i, 22.0)
+				world.strike(foresee(0.8) + aim * 60.0 + Vector2.from_angle(randf() * TAU) * randf_range(0, 170), 70.0, 0.7 + 0.25 * i, 22.0)
 			# Шипы вырастают за спиной героя, поперёк ветра.
 			for i in 5 + 2 * phase:
 				var row := i - (4 + 2 * phase) / 2.0
@@ -483,7 +574,7 @@ func _release(hero: Hero) -> void:
 			Sfx.play("tornado", 0.6)
 			# Рядом всегда есть кого швырнуть ей в пасть.
 			for i in maxi(3 - world.enemies.size(), 0):
-				world.spawn("raider", world.clamp_pos(position + Vector2.from_angle(randf() * TAU) * 230.0, 20.0))
+				world.spawn("raider", world.clamp_pos(position + Vector2.from_angle(randf() * TAU) * 230.0, 20.0)).hollow = calls > CALLS
 		"spew":
 			act = "spewing"
 			act_t = LENGTH.spewing
@@ -502,11 +593,12 @@ func _release(hero: Hero) -> void:
 				# Следующие лучи ложатся ровно между прежними.
 				act = "rays"
 				act_t = 0.75
-				aim = aim.rotated(PI / (3 + phase))
+				aim = aim.rotated(PI / (3 + phase)) if steady < STEADY else position.direction_to(foresee(0.75))
 		"spit":
-			world.venom(hero.position, 62.0, 0.8, 16.0, 5.0)
+			var mark := foresee(0.8)
+			world.venom(mark, 62.0, 0.8, 16.0, 5.0)
 			for i in 2 + 2 * phase:
-				world.venom(hero.position + Vector2.from_angle(randf() * TAU) * randf_range(110, 280), 62.0, 0.9 + 0.12 * i, 16.0, 5.0)
+				world.venom(mark + Vector2.from_angle(randf() * TAU) * randf_range(110, 280), 62.0, 0.9 + 0.12 * i, 16.0, 5.0)
 		"vanish":
 			act = "gone"
 			act_t = LENGTH.gone
@@ -517,7 +609,8 @@ func _release(hero: Hero) -> void:
 			# Возникает за спиной: круг показывает, откуда уходить и куда бить.
 			gone = false
 			var back := -hero.facing if hero.facing != Vector2.ZERO else Vector2.DOWN
-			position = world.clamp_pos(hero.position + back * 86.0, radius)
+			# Бегущему по кругу она заступает дорогу.
+			position = world.clamp_pos(hero.position + back * 86.0 if steady < STEADY else foresee(0.55), radius)
 			last_pos = position
 			act = "appear"
 			act_t = LENGTH.appear
@@ -550,9 +643,10 @@ func _release(hero: Hero) -> void:
 				world.hurt_hero(30.0)
 		"rocks":
 			# Первый камень точно в героя, остальные закрывают пути отхода.
-			world.strike(hero.position, 78.0, 0.8, 24.0)
+			var mark := foresee(0.8)
+			world.strike(mark, 78.0, 0.8, 24.0)
 			for i in 3 + 2 * phase:
-				world.strike(hero.position + Vector2.from_angle(randf() * TAU) * randf_range(120, 300), 78.0, 0.95 + 0.13 * i, 24.0)
+				world.strike(mark + Vector2.from_angle(randf() * TAU) * randf_range(120, 300), 78.0, 0.95 + 0.13 * i, 24.0)
 		"fan":
 			for i in 7:
 				world.add_shot(position, aim.rotated((i - 3) * 0.17) * 340.0, 13.0, false)
@@ -579,10 +673,11 @@ func _release(hero: Hero) -> void:
 				world.pools.append({"pos": spot, "r": 85.0, "t": 6.0})
 		"howl", "raise", "summon", "hiss", "wail", "forge", "muster", "call", "brood":
 			summon_cd = 11.0
+			calls += 1
 			var pack: Array = KITS[kind].pack[phase - 1]
 			for i in pack.size():
 				var p := world.clamp_pos(position + Vector2.from_angle(TAU * i / pack.size() + 0.5) * 120.0, 20.0)
-				world.spawn(pack[i], p)
+				world.spawn(pack[i], p).hollow = calls > CALLS
 				world.ring(p, 45.0, Color("7d5bd0"))
 			Sfx.play("lose", 1.3)
 
@@ -604,6 +699,10 @@ func stance(k: float) -> int:
 		return 6
 	return 5 if act not in ["", "vanish", "appear", "gone"] and k > 0.1 else step_frame()
 
+## Босс один, его рисунок всегда свежий.
+func pace() -> float:
+	return 0.0
+
 func _draw() -> void:
 	var k: float = clampf(1.0 - act_t / float(LENGTH[act]), 0.0, 1.0) if act != "" else 0.0
 	if gone:
@@ -618,7 +717,7 @@ func _draw() -> void:
 			var up := fposmod(clock * 0.7 + i * 0.37, 1.0)
 			var r := roundf(5.0 + 5.0 * (1.0 - up)) * 2.0
 			var p := (Vector2(cos(a) * radius * 1.6, sin(a) * 20 + 14 - up * 60) / 2.0).round() * 2.0
-			draw_rect(Rect2(p - Vector2(r, r) / 2.0, Vector2(r, r)), Color(Color("5b2f8f") if i % 3 else Color("9a5fe0"), 0.55 * (1.0 - up) * veil))
+			draw_rect(Rect2(p - Vector2(r, r) / 2.0, Vector2(r, r)), Color((Color("c98a2b") if i % 3 else Color("f2c14e")) if firm_t > 0.0 else Color("5b2f8f") if i % 3 else Color("9a5fe0"), 0.55 * (1.0 - up) * veil))
 	var body := stance(k)
 	match kind:
 		"alpha":

@@ -1,9 +1,9 @@
 class_name Icons
-## Пиксельные значки. Порядок в art/icons.png такой же, как в Data: способности, награды, предметы, легендарные предметы.
+## Пиксельные значки. Порядок в art/icons.png такой же, как в Data: способности, награды, предметы, легендарные предметы, трофеи.
 
 const TEX := preload("res://art/icons.png")
 const SIZE := 26
-static var order: Array = Data.ABILITIES.keys() + Data.UPGRADES.keys() + Data.ITEMS + Data.RECIPES.keys()
+static var order: Array = Data.ABILITIES.keys() + Data.UPGRADES.keys() + Data.ITEMS + Data.RECIPES.keys() + Data.TROPHIES
 
 static func draw(ci: CanvasItem, id: String, c: Vector2, zoom: int) -> void:
 	var i := order.find(Data.FILLERS.get(id, id))

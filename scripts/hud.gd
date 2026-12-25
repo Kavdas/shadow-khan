@@ -3,7 +3,13 @@ extends Control
 ## Полоса здоровья, способности, волна и очки.
 
 const SLOT := 68.0
+const PACE := 0.05
 var world: World
+## Интерфейс в два слоя. Быстрый рисует каждый кадр то, что движется вместе с миром: числа урона, стрелки, босса.
+## Доска поверх него (карта, счёт, способности) обновляется 20 раз в секунду: глазу хватает, а работы втрое меньше.
+var board: Hud = null
+var is_board := false
+var wait := 0.0
 ## Обучение: 0 бег, 1 стена, 2 крюк, 3 похвала, 4 пройдено. Показывается, пока игрок не сделал первое комбо.
 var lesson := 4
 var praise := 0.0
@@ -37,8 +43,24 @@ func _bar(r: Rect2, k: float, dark: Color, mid: Color, light: Color) -> void:
 	for x in range(20, int(inner.size.x), 20):
 		draw_rect(Rect2(inner.position + Vector2(x, 0), Vector2(2, inner.size.y)), Color(INK, 0.45))
 
+func _ready() -> void:
+	if is_board:
+		return
+	board = Hud.new()
+	board.is_board = true
+	board.world = world
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(board)
+
 func _process(_d: float) -> void:
-	step_lesson(_d)
+	if is_board:
+		wait -= _d
+		if wait > 0.0:
+			return
+		wait = PACE
+	else:
+		step_lesson(_d)
 	queue_redraw()
 
 func _text(pos: Vector2, s: String, size_px: int, c: Color, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
@@ -51,9 +73,22 @@ func _text(pos: Vector2, s: String, size_px: int, c: Color, width := -1.0, align
 func _draw() -> void:
 	if world == null:
 		return
-	var h := world.hero
+	if is_board:
+		_draw_board()
+		return
 	_floating()
 	_intro()
+	if world.bounds == World.ARENA:
+		_edge_arrows()
+	if world.boss and not world.boss.dead:
+		_boss(world.boss)
+	elif lesson < 4:
+		_lesson(Binds.names())
+	elif world.news_t > 0.0:
+		_hint(tr("NEW_" + world.news) % world.news_args)
+
+func _draw_board() -> void:
+	var h := world.hero
 	var names := Binds.names()
 	var boss := world.boss
 	_xp()
@@ -61,7 +96,6 @@ func _draw() -> void:
 	var top := 50.0
 	if world.bounds == World.ARENA:
 		_map(Rect2(1040, 28, 216, 125))
-		_edge_arrows()
 		top = 178.0
 	_text(Vector2(956, top), tr("GOLD") % world.purse(), 18, GOLD, 300, HORIZONTAL_ALIGNMENT_RIGHT)
 	_text(Vector2(956, top + 22), tr("KILLS") % world.kills, 18, CREAM, 300, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -84,12 +118,6 @@ func _draw() -> void:
 			var soon := left < 15.0 and sin(world.time * 8.0) > 0.0
 			_text(Vector2(540, 54), clock(world.t), 33, Color("e0523f") if soon else CREAM, 200, HORIZONTAL_ALIGNMENT_CENTER)
 			_text(Vector2(440, 78), tr("BOSS_IN") % clock(left), 18, Color("aaa6bd"), 400, HORIZONTAL_ALIGNMENT_CENTER)
-	if boss and not boss.dead:
-		_boss(boss)
-	elif lesson < 4:
-		_lesson(names)
-	elif world.news_t > 0.0:
-		_hint(tr("NEW_" + world.news) % world.news_args)
 	var low := h.hp <= h.max_hp * 0.3
 	_bar(Rect2(50, 640, 336, 36), h.hp / h.max_hp, Color("5e1a2b") if low else Color("12464f"), Color("a32a35") if low else Color("1f8a84"), Color("e0523f") if low else Color("5fd6b8"))
 	_text(Vector2(50, 666), "%d / %d" % [ceili(h.hp), roundi(h.max_hp)], 22, CREAM, 336, HORIZONTAL_ALIGNMENT_CENTER)
@@ -147,9 +175,9 @@ static func pips(ci: CanvasItem, at: Vector2, w: World, id: String) -> void:
 		ci.draw_rect(Rect2(c - Vector2(5, 5), Vector2(10, 10)), INK)
 		ci.draw_rect(Rect2(c - Vector2(3, 3), Vector2(6, 6)), on if k < level else Color("3a2d55"))
 
-## Способность упёрлась: в углу значок предмета, без которого она не растёт.
+## В углу значок предмета, которого не хватает до супер-версии.
 static func need_badge(ci: CanvasItem, r: Rect2, w: World, id: String) -> void:
-	if w.key_need(id) <= 0:
+	if not w.lacks_key(id):
 		return
 	var b := Rect2(r.end.x - 26, r.position.y - 8, 32, 32)
 	ci.draw_rect(b, INK)
@@ -409,6 +437,6 @@ func _boss(b: Boss) -> void:
 func _shroud(b: Boss, at: Vector2) -> void:
 	for i in b.cap:
 		var c := at + Vector2(i * 22, 0)
-		for k: Array in [[12, INK], [9, Color("9a5fe0") if i < b.shield else Color("3a2d55")], [4, Color("d3b0ff") if i < b.shield else Color("221a33")]]:
+		for k: Array in [[12, INK], [9, (Color("f2c14e") if b.firm_t > 0.0 else Color("9a5fe0")) if i < b.shield else Color("3a2d55")], [4, (Color("fff0a8") if b.firm_t > 0.0 else Color("d3b0ff")) if i < b.shield else Color("221a33")]]:
 			var s: float = k[0]
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s), c + Vector2(s, 0), c + Vector2(0, s), c + Vector2(-s, 0)]), k[1])

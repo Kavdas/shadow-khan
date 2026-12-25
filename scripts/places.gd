@@ -136,7 +136,9 @@ func take_rune(id: String) -> void:
 	var c: Color = Data.RUNES[id].color
 	var hero := world.hero
 	if Data.RUNES[id].sec > 0.0:
-		buffs[id] = Data.RUNES[id].sec
+		buffs[id] = Data.RUNES[id].sec * (world.by_rank("plume", [1.4, 1.6, 1.8]) if world.gear("plume") else 1.0)
+	if world.gear("plume"):
+		hero.hp = minf(hero.max_hp, hero.hp + hero.max_hp * 0.15)
 	if id == "spirit":
 		hero.cds.fill(0.0)
 	if id == "bounty":

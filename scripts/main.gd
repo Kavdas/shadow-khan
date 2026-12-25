@@ -35,6 +35,7 @@ var practice := false
 var forever := false
 ## Восхождение: на какой ступени идёт забег (0: не гора) и какая выбрана в меню.
 var climb := 0
+var counted := false   # забег уже засчитан в летописи
 var stage_pick := 0
 ## Способность, которую игрок взял, чтобы переставить. -1: ничего не взято.
 var lifted := -1
@@ -138,7 +139,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			back.call()
 		elif screen_name == "slots":
 			show_draft()
-		elif screen_name == "keys":
+		elif screen_name in ["keys", "about"]:
 			show_settings(back)
 		elif screen_name == "bag":
 			_leave_bag()
@@ -150,7 +151,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			story.ended.emit()
 		elif screen_name == "hero":
 			show_heroes()
-		elif screen_name == "report":
+		elif screen_name in ["report", "feedback"]:
 			to_end.call()
 		elif screen_name in ["chapters", "camp", "heroes", "night", "chronicle", "daily", "ascent"]:
 			show_menu()
@@ -261,6 +262,8 @@ func release_input() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and pause_on_blur and world and world.running and screen == null:
 		show_pause()
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		give_up()
 
 # --- Забег ---
 
@@ -360,6 +363,7 @@ func _new_world() -> void:
 	clear_run()
 	forever = false
 	climb = 0
+	counted = false
 	bargain = -1
 	minute = 0
 	Chronicle.begin()
@@ -373,6 +377,7 @@ func _new_world() -> void:
 	stage = _pixel_stage(world)
 	add_child(stage)
 	move_child(stage, 0)
+	world.trophies = trial.is_empty()   # испытание дня у всех одинаковое
 	if trial.is_empty():
 		world.apply_hero(Save.hero)
 		world.apply_camp(Save.camp)
@@ -385,8 +390,9 @@ func _new_world() -> void:
 			yurt[id] = 0 if id == "camp_reroll" else Chronicle.DAILY_CAMP
 		world.apply_camp(yurt)
 	world.deed.connect(_on_deed)
-	world.forged.connect(func(_item: String) -> void: Platform.unlock("FORGE"))
-	world.mastered.connect(func(_skill: String) -> void: Platform.unlock("SUPER"))
+	# Тренировка раздаёт предметы и уровни сама: подвигом это не считается.
+	world.forged.connect(func(_item: String) -> void: _deserve("FORGE"))
+	world.mastered.connect(func(_skill: String) -> void: _deserve("SUPER"))
 	hud = Hud.new()
 	hud.world = world
 	hud.lesson = 4 if Save.trained or Save.hero != "mergen" else 0
@@ -436,6 +442,10 @@ func _on_deed(what: String, arg: String) -> void:
 		if what == "boss":
 			Chronicle.felled(trial.get("hero", Save.hero), arg)
 
+func _deserve(feat: String) -> void:
+	if not practice:
+		Platform.unlock(feat)
+
 func _on_combo(id: String) -> void:
 	_on_deed("combo", id)
 	hud.combo_done()
@@ -468,6 +478,8 @@ func pick_item(id: String) -> void:
 	_put_item(-1)
 
 func _put_item(slot: int) -> void:
+	if slot >= 0 and Time.get_ticks_msec() < guard_until:
+		return   # второй щелчок двойного: место ещё не выбирали
 	if bargain >= 0:
 		var goods: Dictionary = world.places.here.stock[bargain]
 		bargain = -1
@@ -543,6 +555,8 @@ func pick(id: String) -> void:
 	_picked()
 
 func pick_slot(slot: int) -> void:
+	if Time.get_ticks_msec() < guard_until:
+		return
 	Sfx.play("ui")
 	world.take_reward(pending, slot)
 	_picked()
@@ -598,20 +612,39 @@ func finish(won: bool) -> void:
 			Save.cleared = chapter + 1
 		if won and Data.grade(world.rated) > Data.grade(Save.done.get(chapter, "")):
 			Save.done[chapter] = world.rated
-		losses = 0 if won or forever else losses + 1
+		losses = 0 if won or world.endless else losses + 1
 		_bank(Data.WIN_GOLD[world.chapter] if won and world.chapter >= 0 else 0)
-		if forever:
-			record = int(world.t) > int(Save.best_times.get(world.rated, 0))
-			if record:
-				Save.best_times[world.rated] = int(world.t)
-			Save.store()
+		record = _record()
 		Save.submit_score(world.score)
 		_learn(won)
 	Sfx.play("win" if won else "lose")
 	tell_story("out_%d" % chapter if won and not practice and trial.is_empty() else "", _show_end.bind(won, opened, record))
 
+## Время бесконечной ночи: побит ли рекорд этой сложности.
+func _record() -> bool:
+	if not forever or int(world.t) <= int(Save.best_times.get(world.rated, 0)):
+		return false
+	Save.best_times[world.rated] = int(world.t)
+	Save.store()
+	return true
+
+## Игрок уходит посреди забега: собранное золото, рекорд и опыт героя остаются с ним, как при поражении.
+func give_up() -> void:
+	if world == null or practice:
+		return
+	if trial.is_empty():
+		_bank(0)
+		_record()
+	else:
+		Chronicle.close_trial(trial.date, false, world.score)
+	Save.submit_score(world.score)
+	_learn(false)
+
 ## Забег закончен: опыт герою, победа в летопись и новая замена поручения.
 func _learn(won: bool) -> void:
+	if not counted:
+		counted = true
+		Save.tally["run"] = Chronicle.count("run") + 1
 	var who: String = trial.get("hero", Save.hero)
 	if won and climb == 0:
 		Chronicle.won(world)
@@ -676,7 +709,10 @@ func _show_end(won: bool, opened: bool, record: bool) -> void:
 		button(box, "REPORT", show_report)
 	else:
 		_pair(box, ["REPORT", show_report], ["CAMP_SHORT", show_camp])
-	button(box, "TO_MENU", show_menu)
+	if Feedback.allowed():
+		_pair(box, ["FEEDBACK", show_feedback.bind(won)], ["MENU_SHORT", show_menu])
+	else:
+		button(box, "TO_MENU", show_menu)
 	for c in box.get_children():
 		if c is Button:
 			c.grab_focus()
@@ -732,6 +768,23 @@ func show_report() -> void:
 		label(box, tr("BEST_COMBO") % [tr("C_" + best).to_lower(), world.combo_count[best]], 18, Color("ffc94d"))
 	button(box, "BACK", to_end).grab_focus()
 
+## Отзыв: три вопроса и готовая строка о забеге. Отправляет её сам игрок, комментарием на странице игры.
+func show_feedback(won: bool) -> void:
+	var box := open_screen("feedback")
+	title(box, "FEEDBACK")
+	label(box, tr("FB_ASK"), 22)
+	label(box, tr("FB_QUESTIONS"), 18, Color("9be8d8")).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var about := Feedback.line(self, won)
+	var line := label(box, about, 18, Color("f2c14e"))
+	line.name = "Line"
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.custom_minimum_size.x = 820
+	var note := label(box, tr("FB_NOTE"), 18, Color("aaa6bd"))
+	button(box, "FB_OPEN", func() -> void:
+		note.text = tr("FB_COPIED" if Feedback.copy(about) else "FB_BY_HAND")
+		OS.shell_open(Feedback.PAGE)).grab_focus()
+	button(box, "BACK", to_end)
+
 ## Золото забега уходит в юрту. За уже оплаченное второй раз не платим.
 func _bank(bonus: int) -> void:
 	var total := world.purse()
@@ -782,7 +835,7 @@ func open_screen(id: String) -> VBoxContainer:
 	bg.add_child(center)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
-	if id in ["pause", "settings", "keys", "end", "camp", "ascent"]:
+	if id in ["pause", "settings", "keys", "about", "end", "feedback", "camp", "ascent"]:
 		var panel := PanelContainer.new()
 		center.add_child(panel)
 		panel.add_child(box)
@@ -791,6 +844,8 @@ func open_screen(id: String) -> VBoxContainer:
 	return box
 
 func close_screen() -> void:
+	if screen_name == "settings":
+		Save.store()   # ползунки двигают и стрелками, а не только мышью
 	if screen:
 		# Скрытый экран не перерисовывается: мира, на который он смотрел, может уже не быть.
 		screen.hide()
@@ -872,6 +927,7 @@ func show_settings(from: Callable) -> void:
 	_toggle(grid, "FULLSCREEN", Save.fullscreen, func(on: bool) -> void:
 		Save.fullscreen = on
 		Save.set_window(on))
+	button(grid, "ABOUT", show_about)
 	button(box, "KEYS", show_keys)
 	button(box, "BACK", back).grab_focus()
 	_controls(box)
@@ -914,6 +970,31 @@ func show_keys() -> void:
 		Binds.reset()
 		show_keys())
 	button(box, "BACK", func() -> void: show_settings(back)).grab_focus()
+
+## О игре и лицензии: движок и его части просят указывать авторов. Полные тексты лежат рядом с игрой в LICENSES.txt.
+func show_about() -> void:
+	var box := open_screen("about")
+	title(box, "ABOUT")
+	label(box, tr("ABOUT_INFO") % ProjectSettings.get_setting("application/config/version"), 18, Color("9be8d8"))
+	var page := RichTextLabel.new()
+	page.name = "Page"
+	page.custom_minimum_size = Vector2(860, 380)
+	page.focus_mode = Control.FOCUS_ALL
+	page.add_theme_font_override("normal_font", Hud.SMALL)
+	page.add_theme_font_size_override("normal_font_size", 18)
+	page.add_theme_color_override("default_color", Color("d8cfc0"))
+	page.text = licenses()
+	box.add_child(page)
+	button(box, "BACK", func() -> void: show_settings(back)).grab_focus()
+
+static func licenses() -> String:
+	var out := "Godot Engine\n\n" + Engine.get_license_text().strip_edges() + "\n\nThird-party components:\n"
+	for part in Engine.get_copyright_info():
+		var kinds := {}
+		for file in part.parts:
+			kinds[file.license] = true
+		out += "- %s (%s)\n" % [part.name, ", ".join(kinds.keys())]
+	return out + "\nFonts: DejaVu Sans (Bitstream Vera License), Pixelify Sans (SIL Open Font License 1.1)"
 
 func _wait_key(slot: int) -> void:
 	rebinding = slot
@@ -1131,7 +1212,7 @@ func show_trader() -> void:
 		var id: String = goods.id
 		var key: String = {"spare": "T_SPARE", "meal": "T_MEAL"}.get(id, id)
 		var price := tr("SOLD") if goods.sold else str(goods.price)
-		var b := _line(key, price, Color("8fdcff") if id in Data.ITEMS or id in Data.RECIPES else Color("f2c14e"), buy.bind(i), "%d. " % (i + 1))
+		var b := _line(key, price, Color("8fdcff") if Data.is_thing(id) else Color("f2c14e"), buy.bind(i), "%d. " % (i + 1))
 		b.custom_minimum_size.x = 860
 		b.name = "Goods%d" % i
 		b.disabled = goods.sold or world.gold < goods.price
@@ -1327,10 +1408,10 @@ func show_hero() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	box.add_child(row)
-	for i in 3:
+	for i in 4:
 		var tex := Hero.look(id, i)
 		var s := Vector2(tex.get_width() / float(Hero.COLS), tex.get_height() / 2.0)
-		_choice(row, "Look%d" % i, Chronicle.LOOK_RANK[i], i == Save.looks.get(id, 0), func() -> void: Save.looks[id] = i,
+		_choice(row, "Look%d" % i, Chronicle.look_open(id, i), tr("NEED_RANK") % Chronicle.LOOK_RANK[i] if i < 3 else tr("BY_FEAT") % Chronicle.feat_name(Chronicle.LOOK_FEAT[id]), i == Save.looks.get(id, 0), func() -> void: Save.looks[id] = i,
 			func(b: Button, on: bool) -> void: b.draw_texture_rect_region(tex, Rect2((Vector2(b.size.x / 2.0, 58) - s * Hero.fit(tex, 3) / 2.0).round(), s * Hero.fit(tex, 3)), Rect2(Vector2.ZERO, s), Color.WHITE if on else Color(0.1, 0.07, 0.15)))
 	label(box, tr("OPENS_WITH"), 22, Color("f2c14e"))
 	row = HBoxContainer.new()
@@ -1339,15 +1420,14 @@ func show_hero() -> void:
 	box.add_child(row)
 	for i in 3:
 		var skill: String = Data.HEROES[id].pool[i]
-		_choice(row, "Open%d" % i, Chronicle.OPEN_RANK[i], skill == Save.opening(id), func() -> void: Save.opens[id] = skill,
+		_choice(row, "Open%d" % i, rank >= Chronicle.OPEN_RANK[i], tr("NEED_RANK") % Chronicle.OPEN_RANK[i], skill == Save.opening(id), func() -> void: Save.opens[id] = skill,
 			func(b: Button, _on: bool) -> void:
 				Icons.draw(b, skill, Vector2(b.size.x / 2.0, 40), 2)
 				b.draw_string(SMALL, Vector2(0, 86), tr(skill), HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 18, Data.ABILITIES[skill].color))
 	button(box, "BACK", show_heroes).grab_focus()
 
-## Плитка выбора: закрытая показывает, какое звание её откроет.
-func _choice(row: Control, id: String, need: int, chosen: bool, act: Callable, paint: Callable) -> void:
-	var open := Chronicle.rank_of(Save.hero) >= need
+## Плитка выбора: закрытая показывает, какое звание или подвиг её откроет.
+func _choice(row: Control, id: String, open: bool, need: String, chosen: bool, act: Callable, paint: Callable) -> void:
 	var b := Button.new()
 	b.name = id
 	b.custom_minimum_size = Vector2(244, 134)
@@ -1360,7 +1440,7 @@ func _choice(row: Control, id: String, need: int, chosen: bool, act: Callable, p
 		screen.find_child(id, true, false).grab_focus())
 	b.draw.connect(func() -> void:
 		paint.call(b, open)
-		b.draw_string(SMALL, Vector2(0, 120), tr("CHOSEN") if chosen else tr("CHOOSE") if open else tr("NEED_RANK") % need, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 18, Color("f2c14e") if chosen else Color("5fd6b8") if open else Color("aaa6bd"))
+		b.draw_string(SMALL, Vector2(0, 120), tr("CHOSEN") if chosen else tr("CHOOSE") if open else need, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 18, Color("f2c14e") if chosen else Color("5fd6b8") if open else Color("aaa6bd"))
 		if chosen:
 			b.draw_rect(Rect2(Vector2(4, 4), b.size - Vector2(8, 8)), Color("f2c14e"), false, 4.0))
 	row.add_child(b)
@@ -1617,13 +1697,27 @@ func _book_feats(box: Control) -> void:
 		var own := id in Save.feats
 		b.draw_rect(Rect2(12, 7, 14, 14), Color("120c1c"))
 		b.draw_rect(Rect2(14, 9, 10, 10), Color("f2c14e") if own else Color("3a2d55"))
-		b.draw_string(SMALL, Vector2(36, 20), Chronicle.feat_name(id), HORIZONTAL_ALIGNMENT_LEFT, 300, 18, Color("f2c14e") if own else Color("aaa6bd"))
+		b.draw_string(SMALL, Vector2(36, 20), Chronicle.feat_name(id), HORIZONTAL_ALIGNMENT_LEFT, 300 if Chronicle.gift_name(id) == "" else 268, 18, Color("f2c14e") if own else Color("aaa6bd"))
+		_gift(b, id, Vector2(322, 14))
 		b.draw_string(SMALL, Vector2(336, 20), "+%d" % all[id], HORIZONTAL_ALIGNMENT_RIGHT, 52, 18, Color("6d6a85") if own else Color("5fd6b8")),
 		func(id: String) -> String:
 			var s := tr("F_BOSS_d") if id.begins_with("BOSS_") else tr("F_" + id + "_d")
 			if Chronicle.GOALS.has(id) and id not in Save.feats:
 				s += "  %d / %d" % [Chronicle.count(Chronicle.GOALS[id][0]), Chronicle.GOALS[id][1]]
+			if Chronicle.PRIZES.has(id):
+				s += ". " + tr("GIFT_NOTE") % [tr(Chronicle.PRIZES[id]), tr(Chronicle.PRIZES[id] + "_d")]
+			elif Chronicle.dressed(id) != "":
+				s += ". " + Chronicle.gift_name(id)
 			return s)
+
+## Значок награды подвига: трофей или голова героя в новом облике.
+func _gift(b: Button, id: String, at: Vector2) -> void:
+	if Chronicle.PRIZES.has(id):
+		Icons.draw(b, Chronicle.PRIZES[id], at, 1)
+	elif Chronicle.dressed(id) != "":
+		var tex := Hero.look(Chronicle.dressed(id), 3)
+		var w := tex.get_width() / float(Hero.COLS)
+		b.draw_texture_rect_region(tex, Rect2(at - Vector2(13, 12), Vector2(26, 24)), Rect2(roundf(w / 2.0) - 13, 0, 26, 24))
 
 func _book_beasts(box: Control) -> void:
 	var met := Chronicle.beasts_met()
@@ -1729,7 +1823,9 @@ func show_pause() -> void:
 	turn.name = "Diff"
 	turn.text = tr("DIFF") % tr("DIFF_" + world.difficulty)
 	turn.visible = trial.is_empty()   # в испытании дня сложность у всех одна
-	button(box, "TO_MENU", show_menu)
+	button(box, "TO_MENU", func() -> void:
+		give_up()
+		show_menu())
 	_controls(box)
 
 func show_draft() -> void:
@@ -1765,6 +1861,7 @@ func show_find() -> void:
 	_skill_row(box, show_find)
 
 func show_bag() -> void:
+	guard_until = Time.get_ticks_msec() + 250
 	var box := open_screen("bag")
 	title(box, "SLOT_PICK")
 	label(box, tr("BAG_FOR") % tr(pending), 22, Color("8fdcff"))
@@ -1789,7 +1886,7 @@ func _item_tile(i: int, note: Label) -> Button:
 	var id: String = world.bag[i] if i < world.bag.size() else ""
 	var about := func() -> void:
 		if lifted < 0:
-			note.text = tr("BAG_EMPTY") if id == "" else "%s, %s: %s. %s" % [tr(id), tr("ITEM_RANK") % world.rank(id), tr(id + "_d"), _pair_note(id, true)]
+			note.text = tr("BAG_EMPTY") if id == "" else "%s, %s: %s. %s" % [tr(id), tr("ITEM_RANK") % world.rank(id), tr(id + "_d"), _pair_note(id, ". ")]
 	b.mouse_entered.connect(about)
 	b.focus_entered.connect(about)
 	b.draw.connect(func() -> void:
@@ -1800,18 +1897,22 @@ func _item_tile(i: int, note: Label) -> Button:
 			Hud.rank_pips(b, Vector2(30, 70), world.rank(id)))
 	return b
 
-func _pair_note(id: String, full := false) -> String:
+## Чью супер-версию открывает предмет. Если способность уже у героя, говорим только о ней.
+func _key_note(id: String) -> String:
 	var opens := Data.KEYS.keys().filter(func(a: String) -> bool: return a in world.kit and (Data.KEYS[a] == id or Data.recipe_of(Data.KEYS[a]) == id))
-	# Если способность уже у героя, говорим только о ней.
+	if opens.is_empty():
+		return ""
 	var mine := opens.filter(func(a: String) -> bool: return a in world.hero.slots)
-	var key := tr("OPENS") % ", ".join((mine if not mine.is_empty() else opens).map(func(a: String) -> String: return tr(a))) if not opens.is_empty() else ""
-	if key != "" and mine.is_empty():
-		key += " " + tr("NOT_YET")
-	if id in Data.RECIPES:
-		return key if key != "" else tr("LEGEND")
-	if key != "" and not full:
-		return key
-	return (key + ". " if key != "" else "") + tr("PAIR") % [tr(Data.partner_of(id)), tr(Data.recipe_of(id))]
+	var key := tr("OPENS") % ", ".join((opens if mine.is_empty() else mine).map(func(a: String) -> String: return tr(a)))
+	return key + " " + tr("NOT_YET") if mine.is_empty() else key
+
+func _pair_note(id: String, gap := "\n") -> String:
+	var parts: Array[String] = [_key_note(id)]
+	if id in Data.ITEMS:
+		parts.append(tr("PAIR") % [tr(Data.partner_of(id)), tr(Data.recipe_of(id))])
+	elif id in Data.TROPHIES or parts[0] == "":
+		parts.append(tr("TROPHY" if id in Data.TROPHIES else "LEGEND"))
+	return gap.join(parts.filter(func(p: String) -> bool: return p != ""))
 
 ## Четыре способности забега. Щелчок по двум или перетаскивание меняет их местами.
 func _skill_row(box: Control, reopen: Callable) -> void:
@@ -1822,8 +1923,8 @@ func _skill_row(box: Control, reopen: Callable) -> void:
 	# Важнее всего сказать, почему способность больше не растёт.
 	var tip := tr("SWAP_HINT") if world.hero.slots.count("") < 3 else ""
 	for id in world.hero.slots:
-		if id != "" and world.key_need(id) > 0:
-			tip = "%s: %s" % [tr(id), tr("NEED_ITEM") % [tr(Data.KEYS[id]), world.key_need(id)]]
+		if id != "" and world.lacks_key(id):
+			tip = "%s: %s" % [tr(id), tr("NEED_ITEM") % tr(Data.KEYS[id])]
 			break
 	var note := label(box, tip, 18, Color("aaa6bd"))
 	note.custom_minimum_size = Vector2(760, 44)
@@ -1900,9 +2001,8 @@ func _skill_info(i: int) -> String:
 		if Data.TALENTS[t][0] == id and world.tal(t) > 0:
 			parts.append(tr(t) + (" ×%d" % world.tal(t) if world.tal(t) > 1 else ""))
 	var head := tr("TALENT") % [tr(id), world.skill_level(id), Data.SKILL_MAX]
-	var need := world.key_need(id)
-	if need > 0:
-		head += ". " + tr("NEED_ITEM") % [tr(Data.KEYS[id]), need]
+	if world.lacks_key(id):
+		head += ". " + tr("NEED_ITEM") % tr(Data.KEYS[id])
 	var mates := _combo_names(id, 3)
 	if mates != "":
 		head += ". " + tr("COMBOS") % mates
@@ -1927,6 +2027,7 @@ func swap_skills(a: int, b: int) -> void:
 	world.hero.swap_slots(a, b)
 
 func show_slots() -> void:
+	guard_until = Time.get_ticks_msec() + 250
 	var box := open_screen("slots")
 	title(box, "SLOT_PICK")
 	label(box, tr("SLOT_FOR") % tr(pending), 22, Data.ABILITIES[pending].color)
@@ -1946,7 +2047,7 @@ func _card(id: String, i: int, act: Callable, size: Vector2) -> Button:
 	# Улучшение показывает значок и цвет своей способности.
 	var skill: String = Data.TALENTS[id][0] if Data.TALENTS.has(id) else id if ability else ""
 	var next := world.skill_level(skill) + 1 if Data.TALENTS.has(id) else 0
-	var thing := id in Data.ITEMS or id in Data.RECIPES
+	var thing := Data.is_thing(id)
 	var merge := screen_name == "find" and world.merges(id)
 	var rarity: int = 0 if skill != "" or thing or id in Data.FILLERS else Data.UPGRADES[id][0]
 	var col: Color = Data.ABILITIES[skill].color if skill != "" else Color("ffb347") if merge or id in Data.RECIPES else Color("8fdcff") if thing else Data.RARITY_COLOR[rarity]
@@ -1988,7 +2089,7 @@ func _card(id: String, i: int, act: Callable, size: Vector2) -> Button:
 	elif thing:
 		kind = _pair_note(id)
 		if merge:
-			kind = tr("MERGE") % tr(Data.recipe_of(id)) + ("\n" + kind if needed else "")
+			kind = tr("MERGE") % tr(Data.recipe_of(id)) + ("\n" + _key_note(id) if needed else "")
 		elif screen_name == "bag" and id in Data.ITEMS and not needed:
 			kind = tr("PAIR_ONLY") % tr(Data.partner_of(id))
 	elif screen_name == "slots":

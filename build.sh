@@ -12,6 +12,8 @@ printf '%s\n' night8 night7 night6 "boss iron shadow kempir" night5 night4 night
 cat build/test-*.log
 if grep -q "SCRIPT ERROR" build/test-*.log; then failed=1; fi
 [ "$failed" = 0 ] || { echo "Тесты не прошли, сборка остановлена"; exit 1; }
+# Папки собираются с нуля: иначе в архив попадёт файл прошлой версии.
+rm -rf build/windows build/linux build/web
 mkdir -p build/windows build/linux build/web
 for target in "Windows build/windows/ShadowKhan.exe" "Linux build/linux/ShadowKhan.x86_64" "Web build/web/index.html"; do
 	read -r name out <<<"$target"
@@ -19,6 +21,5 @@ for target in "Windows build/windows/ShadowKhan.exe" "Linux build/linux/ShadowKh
 	test -s "$out"
 	echo "Готово: $out"
 done
-rm -f build/shadow-khan-web.zip
-(cd build/web && python3 -m zipfile -c ../shadow-khan-web.zip ./*)
-echo "Готово: build/shadow-khan-web.zip"
+"$GODOT" --headless res://tools/licenses.tscn -- "$PWD/build/LICENSES.txt" 2>&1 | grep "Готово"
+python3 tools/pack.py

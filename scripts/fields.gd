@@ -40,13 +40,16 @@ func add_rain(pos: Vector2, dmg: float, wide := 1.0, long := 1.0, burning := fal
 func _crack_once(o: Dictionary, e: Enemy) -> void:
 	if e is Boss and not o.khan:
 		o.khan = true
-		e.crack(1)
+		e.strain(1)
 
 func add_patch(pos: Vector2, r: float) -> void:
 	patches.append({"pos": pos, "r": r, "t": 3.5})
 
 func near_ice(pos: Vector2, reach: float) -> bool:
-	for o in patches + blizzards:
+	for o in patches:
+		if o.pos.distance_to(pos) < o.r + reach:
+			return true
+	for o in blizzards:
 		if o.pos.distance_to(pos) < o.r + reach:
 			return true
 	return false
@@ -154,8 +157,10 @@ func _step_tornadoes(delta: float) -> void:
 				o.ice = true
 				world.score_combo("ICESTORM", o.pos, 25)
 		var over: bool = o.t <= 0.0
+		var at: Vector2 = o.pos
+		var wide: float = TORNADO_R * o.k
 		for e in world.enemies:
-			if e.dead or e.position.distance_to(o.pos) > TORNADO_R * o.k + e.radius:
+			if e.position.distance_to(at) > wide + e.radius or e.dead:
 				continue
 			var heavy: bool = e is Boss and e.shield > 0
 			if over:
@@ -238,9 +243,10 @@ func _step_idols(delta: float) -> void:
 			o.tick = 1.3
 			world.ring(o.pos, 115.0, Color("a9abc4"))
 			world.area(o.pos, 115.0, o.dmg)
+		var at: Vector2 = o.pos
 		for e in world.enemies:
 			var gap := IDOL_R + e.radius
-			if e.dead or e.hooked or e is Boss and e.shield > 0 or e.position.distance_to(o.pos) >= gap:
+			if e.position.distance_to(at) >= gap or e.dead or e.hooked or e is Boss and e.shield > 0:
 				continue
 			var slam := e.push_vel.length() > 200.0
 			var out: Vector2 = o.pos.direction_to(e.position)

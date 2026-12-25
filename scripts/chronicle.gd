@@ -8,6 +8,10 @@ const FEATS := {
 	"LONG_NIGHT": 80, "HEROES": 100, "TASKS": 80, "DAILY": 100, "MASTER": 150,
 	"ASCENT": 80, "SUMMIT": 200,
 }
+## Кроме золота за эти подвиги дают предмет в сундуки или четвёртый облик героя.
+const PRIZES := {"BEAR": "paw", "CURSED": "bead", "RUNES": "plume", "LAIR": "amulet"}
+const LOOK_FEAT := {"mergen": "STORY_END", "aisulu": "LEAN", "baksy": "PLACES", "batyr": "HARD", "otshy": "SWORN", "barys": "ELITES",
+	"kobyz": "FREED", "tomiris": "LONG_NIGHT"}
 const COMBO_GOLD := 10
 const BOSS_GOLD := 40
 const COMBOS := ["FIREHOOK", "SPREAD", "FIRESTORM", "FIRERAIN", "DETONATE", "FIREDASH", "STEAM", "SHATTER", "CONDUCT", "ICESTORM", "HAIL", "ICEHOOK",
@@ -64,8 +68,29 @@ static func earn(id: String) -> bool:
 	Save.feats.append(id)
 	Save.gold += all[id]
 	_tell("FEAT", feat_name(id), all[id])
+	if gift_name(id) != "":
+		_tell("GIFT", gift_name(id), 0)
 	Save.store()
 	return true
+
+## Чей облик открывает подвиг, или "".
+static func dressed(id: String) -> String:
+	var who: Variant = LOOK_FEAT.find_key(id)
+	return who if who else ""
+
+## Что подвиг даёт кроме золота.
+static func gift_name(id: String) -> String:
+	if PRIZES.has(id):
+		return Loc.tr("GIFT_ITEM") % Loc.tr(PRIZES[id])
+	return Loc.tr("GIFT_LOOK") % Loc.tr("H_" + dressed(id)) if dressed(id) != "" else ""
+
+## Трофеи, которые уже попадаются в сундуках.
+static func trophies() -> Array:
+	return PRIZES.keys().filter(func(id: String) -> bool: return id in Save.feats).map(func(id: String) -> String: return PRIZES[id])
+
+## Первые облики открывает звание, последний подвиг.
+static func look_open(hero: String, i: int) -> bool:
+	return rank_of(hero) >= LOOK_RANK[i] if i < LOOK_RANK.size() else LOOK_FEAT[hero] in Save.feats
 
 static func _tell(kind: String, what: String, gold: int) -> void:
 	fresh.append({"kind": kind, "what": what, "gold": gold})
@@ -280,15 +305,21 @@ static func trial(date: String, cleared: int) -> Dictionary:
 
 ## Лучший счёт сегодня. Новый день начинается с нуля.
 static func daily_best(date: String) -> int:
-	return int(Save.daily.get("best", 0)) if Save.daily.get("date") == date else 0
+	return int(Save.num(Save.daily.get("best", 0))) if Save.daily.get("date") == date else 0
 
+## Дни идут только вперёд: перевод часов назад старую награду не вернёт.
 static func daily_won(date: String) -> bool:
-	return Save.daily.get("date") == date and bool(Save.daily.get("won", false))
+	return date <= _paid()
+
+## За какой день награда получена последней.
+static func _paid() -> String:
+	var last: Variant = Save.daily.get("paid", Save.daily.get("date", "") if Save.daily.get("won", false) is bool and Save.daily.get("won", false) else "")
+	return last if last is String else ""
 
 ## Записывает попытку и возвращает золото: его платят за первую победу дня.
 static func close_trial(date: String, win: bool, score: int) -> int:
 	var first := win and not daily_won(date)
-	Save.daily = {"date": date, "best": maxi(score, daily_best(date)), "won": win or daily_won(date)}
+	Save.daily = {"date": date, "best": maxi(score, daily_best(date)), "won": win or daily_won(date), "paid": date if first else _paid()}
 	if first:
 		Save.gold += DAILY_GOLD
 		Save.tally["daily"] = count("daily") + 1

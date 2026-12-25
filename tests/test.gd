@@ -112,6 +112,7 @@ func _ready() -> void:
 		_task_rules()
 		_trial_rules()
 		_mastery_rules()
+		_gift_rules()
 		_damage_rules()
 		_old_save()
 		await _chronicle_screens()
@@ -663,6 +664,10 @@ func _trial_rules() -> void:
 	check(Chronicle.close_trial("2026-12-23", true, 300) == Chronicle.DAILY_GOLD and Chronicle.daily_best("2026-12-23") == 500, "первая победа дня оплачена")
 	check(Chronicle.close_trial("2026-12-23", true, 900) == 0 and Save.gold == Chronicle.DAILY_GOLD and Chronicle.daily_best("2026-12-23") == 900, "вторая улучшает только счёт")
 	check(Chronicle.daily_best("2026-12-24") == 0 and Chronicle.close_trial("2026-12-24", true, 10) > 0, "новый день начинается заново")
+	check(Chronicle.close_trial("2026-12-23", true, 10) == 0 and Chronicle.close_trial("2026-12-24", true, 10) == 0, "перевод часов назад награду не повторяет")
+	check(Chronicle.close_trial("2026-12-25", true, 10) > 0, "следующий день снова оплачен")
+	Save.daily = {"date": "2026-12-25", "best": 5, "won": true}
+	check(Chronicle.daily_won("2026-12-25") and not Chronicle.daily_won("2026-12-26"), "запись прошлой версии читается")
 
 ## Бот проходит испытания подряд идущих дней: видно, проходимы ли они.
 func _trial_bot(days: int, from: int) -> void:
@@ -701,6 +706,83 @@ func _trial_bot(days: int, from: int) -> void:
 			sec += DT
 		print("испытание %s: %s, глава %d, %s, %s, %.0f с, босс %s" % [x.date, x.hero, x.chapter + 1, x.oaths, "победа" if state.won else "гибель", sec, "%d%%" % roundi(100.0 * w.boss.hp / w.boss.max_hp) if w.boss else "-"])
 		w.free()
+
+## Трофеи и облики за подвиги.
+func _gift_rules() -> void:
+	_blank()
+	Chronicle.fresh.clear()
+	check(Chronicle.LOOK_FEAT.keys() == Data.HEROES.keys() and Chronicle.LOOK_FEAT.values().all(func(f: String) -> bool: return Chronicle.FEATS.has(f)), "облик за подвиг есть у каждого героя")
+	var prizes := Chronicle.PRIZES.values()
+	prizes.sort()
+	var all := Data.TROPHIES.duplicate()
+	all.sort()
+	check(prizes == all and Chronicle.PRIZES.keys().all(func(f: String) -> bool: return Chronicle.FEATS.has(f)), "каждый трофей даёт свой подвиг")
+	var seen_in := func(open: bool) -> Dictionary:
+		var w := fresh()
+		w.trophies = open
+		var got := {}
+		for i in 400:
+			for id: String in w.roll_finds():
+				got[id] = true
+		w.free()
+		return got
+	check(not seen_in.call(true).has("paw"), "до подвига трофея в сундуках нет")
+	Chronicle.earn("BEAR")
+	check(Chronicle.fresh.size() == 2 and Chronicle.fresh[1].kind == "GIFT", "о трофее говорит своя плашка")
+	var got: Dictionary = seen_in.call(true)
+	check(got.has("paw") and not got.has("bead"), "после подвига трофей попадается, чужой нет")
+	check(not seen_in.call(false).has("paw"), "в испытании дня трофеев нет")
+	check(not Chronicle.look_open("batyr", 3), "четвёртый облик закрыт")
+	Chronicle.earn("HARD")
+	check(Chronicle.look_open("batyr", 3) and not Chronicle.look_open("mergen", 3), "подвиг открывает облик своему герою")
+	Save.looks["batyr"] = 3
+	Save.looks["mergen"] = 3
+	var c := ConfigFile.new()
+	c.set_value("chronicle", "feats", Save.feats)
+	c.set_value("chronicle", "looks", Save.looks)
+	c.parse(c.encode_to_text())
+	_blank()
+	Save._load_chronicle(c)
+	check(Save.looks == {"batyr": 3}, "облик переживает запись, незаслуженный снимается")
+	_blank()
+
+	var hurt := func(items: Array, elite: bool) -> float:
+		var w := _with(items)
+		var e := foe(w, Vector2(900, 330))
+		e.elite = elite
+		e.max_hp = 1e6
+		e.hp = 1e6
+		w.mods.crit = 0.0
+		w.hit(e, 100.0)
+		var lost := e.max_hp - e.hp
+		w.free()
+		return lost
+	check(is_equal_approx(hurt.call(["paw"], true), 1.1 * hurt.call([], true)) and is_equal_approx(hurt.call(["paw"], false), hurt.call([], false)), "лапа бьёт сильнее только вожаков и боссов")
+	check(is_equal_approx(hurt.call(["bead", "bead", "bead"], false), 1.24 * hurt.call([], false)), "бусина третьего уровня усиливает весь урон")
+	var w := _with([])
+	var plain := w.hero.hp
+	w.hurt_hero(10.0)
+	plain -= w.hero.hp
+	w.free()
+	w = _with(["bead"])
+	var hp := w.hero.hp
+	w.hurt_hero(10.0)
+	check(is_equal_approx(hp - w.hero.hp, plain * 1.1), "с бусиной больнее и герою")
+	w.free()
+	w = _with(["plume"])
+	w.hero.hp = 10.0
+	w.places.take_rune("rage")
+	check(is_equal_approx(w.places.buffs.rage, Data.RUNES.rage.sec * 1.4) and w.hero.hp > 10.0, "перо продлевает руну и лечит")
+	w.free()
+	w = _with(["amulet"])
+	w.mods.revive = 1
+	w.hurt_hero(1e5)
+	check(not w.hero.dead and is_equal_approx(w.hero.hp, w.hero.max_hp * 0.3) and w.mods.revive == 1, "оберег спасает первым, воскрешение цело")
+	w.hurt_hero(1e5)
+	check(not w.hero.dead and w.mods.revive == 0, "второй раз спасает воскрешение")
+	w.hurt_hero(1e5)
+	check(w.hero.dead, "оберег срабатывает один раз за ночь")
+	w.free()
 
 func _mastery_rules() -> void:
 	_blank()
@@ -789,6 +871,50 @@ func _old_save() -> void:
 	Save._load_chronicle(c)
 	Chronicle.catch_up()
 	check(Save.feats.is_empty() and Save.tasks.size() == 3 and Save.looks.is_empty() and Save.opens.is_empty(), "испорченная летопись не мешает играть")
+	_safe_save()
+
+## Файл сохранения: сбой посреди записи или мусор внутри не стирают прогресс.
+func _safe_save() -> void:
+	var at := "user://test_save.cfg"
+	var spare := "user://test_save.bak.cfg"
+	var draft := "user://test_save.tmp.cfg"
+	var sound := Save.sound
+	Save.sound = false
+	for n in [1, 2, 3]:
+		var c := ConfigFile.new()
+		c.set_value("run", "gold", n)
+		check(Save.write(c, at, spare, draft) == OK, "запись %d" % n)
+	check(Save.read(at, spare).get_value("run", "gold") == 3 and Save._open(spare).get_value("run", "gold") == 2, "рядом лежит прошлая запись")
+	for junk: String in ["", "[run]\ngold=", "\u0000\u0001 мусор ]["]:
+		var f := FileAccess.open(at, FileAccess.WRITE)
+		f.store_string(junk)
+		f.close()
+		var back := Save.read(at, spare)
+		check(back != null and back.get_value("run", "gold") == 2 and not Save.sound, "повреждённый файл заменяет прошлая запись")
+	var fine := ConfigFile.new()
+	fine.set_value("run", "gold", 4)
+	Save.write(fine, at, spare, draft)
+	check(Save._open(spare).get_value("run", "gold") == 2 and Save.read(at, spare).get_value("run", "gold") == 4, "повреждённый файл не вытесняет запасной")
+	for path: String in [at, spare, draft, "user://test_save.broken.cfg"]:
+		DirAccess.remove_absolute(path)
+	Save.sound = sound
+	var keep := {}
+	for key: String in ["best", "lang", "volume", "music", "flash", "scheme", "trained", "shake", "numbers", "big", "fullscreen", "auto_attack", "difficulty", "ascent", "camp"]:
+		keep[key] = Save.get(key)
+	var odd := ConfigFile.new()
+	for key: String in ["best", "cleared", "gold", "camp", "best_times", "done", "seen", "oaths", "ascent", "heroes", "hero", "difficulty", "trained"]:
+		odd.set_value("run", key, {"x": []})
+	odd.set_value("run", "camp", {"camp_hp": "много", "camp_dmg": 99})
+	odd.set_value("run", "best_times", {"normal": []})
+	for key: String in ["lang", "volume", "music", "flash", "scheme", "shake", "big", "layouts"]:
+		odd.set_value("opt", key, [1])
+	odd.set_value("opt", "volume", NAN)
+	_blank()
+	Save.restore(odd)
+	check(Save.gold == 0 and Save.hero == "mergen" and Save.camp.camp_hp == 0 and Save.camp.camp_dmg == Data.CAMP.camp_dmg[0] and Save.volume == keep.volume and Save.scheme == keep.scheme, "мусор вместо чисел не ломает запуск")
+	for key: String in keep:
+		Save.set(key, keep[key])
+	_blank()
 
 func _chronicle_screens() -> void:
 	_blank()
@@ -806,7 +932,11 @@ func _chronicle_screens() -> void:
 	for lang: String in ["ru", "en"]:
 		TranslationServer.set_locale(lang)
 		for id: String in Chronicle.feats():
-			wide.call(Chronicle.feat_name(id), 300.0, "подвиг")
+			wide.call(Chronicle.feat_name(id), 300.0 if Chronicle.gift_name(id) == "" else 268.0, "подвиг")
+			wide.call(Chronicle.gift_name(id), 398.0, "плашка")
+		for h: String in Data.HEROES:
+			wide.call(tr("BY_FEAT") % Chronicle.feat_name(Chronicle.LOOK_FEAT[h]), 236.0, "облик")
+		wide.call(tr("RANK_d"), 1200.0, "мастерство")
 		for id: String in Chronicle.BEASTS:
 			wide.call(Chronicle.task_text({"kind": "kill", "arg": id, "n": 1, "have": 0}), 398.0, "плашка")
 		for id: String in Chronicle.COMBOS:
@@ -857,6 +987,13 @@ func _chronicle_screens() -> void:
 		await _fits(m, "подробный итог, " + lang)
 		await _key(KEY_ESCAPE)
 		check(m.screen_name == "end", "Escape возвращает к итогу")
+		m.screen.find_child("FEEDBACK", true, false).pressed.emit()
+		await _fits(m, "отзыв, " + lang)
+		var told: String = m.screen.find_child("Line", true, false).text
+		check(Feedback.home("html-classic.itch.zone") and Feedback.home("kavdas.github.io") and not Feedback.home("games.crazygames.com") and not Feedback.home("notitch.io"), "ссылка на страницу игры есть только на своих площадках")
+		check(told.count(" | ") == 5 and "%" not in told and "_" not in told and str(Chronicle.count("run")) in told, "строка о забеге собрана целиком: " + told)
+		await _key(KEY_ESCAPE)
+		check(m.screen_name == "end", "Escape возвращает из отзыва к итогу")
 		m.start_run(8)
 		check(m.trial.is_empty() and m.world.oaths.is_empty(), "после испытания обычный забег обычный")
 		m.world.slayer = "kempir"
@@ -918,7 +1055,7 @@ func _place_screens() -> void:
 		m.world.places.step(DT)
 		check(m.screen_name == "trader", "торговец открывает лавку")
 		await _fits(m, "торговец, " + lang)
-		for id: String in Data.ITEMS + Data.RECIPES.keys() + ["T_SPARE", "T_MEAL"]:
+		for id: String in Data.ITEMS + Data.RECIPES.keys() + Data.TROPHIES + ["T_SPARE", "T_MEAL"]:
 			if Hud.SMALL.get_string_size(tr(id + "_d"), HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x > 780.0:
 				check(false, "описание длиннее строки торговца: %s, %s" % [id, lang])
 		for id: String in Data.OATHS:
@@ -931,7 +1068,9 @@ func _place_screens() -> void:
 		check(m.screen_name == "bag" and m.world.gold == 500.0, "сумка полна: сначала выбор места, золото цело")
 		await _key(KEY_ESCAPE)
 		check(m.screen_name == "trader" and m.world.gold == 500.0 and not stock[0].sold, "можно передумать")
+		m.guard_until = 0
 		await _key(KEY_1)
+		m.guard_until = 0
 		await _key(KEY_2)
 		check(m.screen_name == "trader" and m.world.bag[1] == "shard" and stock[0].sold and m.world.gold == 500.0 - stock[0].price and m.world.finds == 0, "предмет куплен и лёг на выбранное место")
 		await _key(KEY_1)
@@ -965,6 +1104,101 @@ func _boss_rules() -> void:
 		_boss_kit(kind)
 	_boss_tricks()
 	_dawn_tricks()
+	_firm_rules()
+	_loophole_rules()
+
+## Обходные пути: босса не запереть толчками, не обмануть бегом по кругу и не доить ради опыта.
+func _loophole_rules() -> void:
+	var sparks := Sparks.new()
+	for k in Sparks.LIMIT + 50:
+		sparks.add(Vector2(k, 0), Vector2.ZERO, Color.WHITE, 0.1 if k % 2 else 1.0, 2.0)
+	check(sparks.count == Sparks.LIMIT, "искр не больше предела")
+	sparks.step(0.5)
+	var odd := 0
+	for k in sparks.count:
+		odd += int(sparks.pos[k].x) % 2
+	check(sparks.count == Sparks.LIMIT / 2 and odd == 0, "гаснут только догоревшие искры")
+	var row: Array[Dictionary] = [{"t": 0.1, "n": 1}, {"t": 1.0, "n": 2}, {"t": 0.1, "n": 3}, {"t": 1.0, "n": 4}]
+	World.age(row, 0.5)
+	check(row.map(func(o: Dictionary) -> int: return o.n) == [2, 4], "короткоживущее стареет на месте и держит порядок")
+	for kind: String in Data.BOSSES:
+		var w := _duel(kind, Boss.KITS[kind].near)
+		var b := w.boss
+		b.launch(Vector2(1e5, 0))
+		check(not b.thrown() and b.push_vel.length() <= 201.0, "под покровом не швырнуть: " + kind)
+		b.act_t = 0.05
+		w.step(DT)
+		b.launch(Vector2(1e5, 0))
+		run(w, 0.05)
+		check(b.act != Boss.KITS[kind].near, "толчки не мешают удару: " + kind)
+		w.free()
+		# Полторы минуты бега вдоль края, босс бессмертен. Урон считаем в полных полосах здоровья за минуту.
+		w = fresh()
+		w.chapter = Data.BOSSES.find(kind)
+		w.enter_boss(kind)
+		w.hero.slots.assign(["", "", "", ""])
+		var full := w.hero.max_hp
+		w.hero.max_hp = 1e9
+		var lost := 0.0
+		for i in 90 * 60:
+			var c := w.bounds.get_center()
+			w.boss.max_hp = 1e9
+			w.boss.hp = 1e9
+			w.hero.hp = 1e9
+			w.hero.order_move(w.clamp_pos(c + Vector2.from_angle(c.angle_to_point(w.hero.position) + 0.5) * w.bounds.size / 2.0 * 0.85, 20.0))
+			w.step(DT)
+			w.running = true
+			lost += 1e9 - w.hero.hp
+		check(lost / full / 1.5 > 1.6, "бег по кругу не спасает: %s, %.1f полосы в минуту" % [kind, lost / full / 1.5])
+		w.free()
+	var w := _duel("khan", "summon")
+	var b := w.boss
+	w.hero.vel = Vector2.ZERO
+	for i in 90:
+		b._watch(DT)
+	check(b.steady == 0.0 and b.foresee(1.0) == w.hero.position, "стоящего не опережает")
+	for i in 90:
+		w.hero.vel = Vector2(0, 240).rotated(i * 0.01)
+		b._watch(DT)
+	check(b.steady == Boss.STEADY and b.foresee(0.8).distance_to(w.hero.position) > 120.0, "бегущего по дуге ждёт впереди")
+	w.hero.vel = -w.hero.vel
+	for i in 15:
+		b._watch(DT)
+	check(b.steady < 0.1 and b.foresee(0.8).distance_to(w.hero.position) < 5.0, "поворот сбивает прицел")
+	var gains: Array[int] = []
+	for n in Boss.CALLS + 1:
+		var was := [w.kills, w.drops.size()]
+		b._begin("summon")
+		b._release(w.hero)
+		for e in w.enemies:
+			if e != b:
+				e.dead = true
+		w._reap()
+		gains.append(w.kills - was[0] + w.drops.size() - was[1])
+	check(gains[0] > 0 and gains[Boss.CALLS - 1] > 0 and gains[Boss.CALLS] == 0, "подмога затянувшегося поединка ничего не приносит")
+	w.free()
+	w = _duel("albasty", "vanish")
+	w.boss.gone = true
+	w.crack(w.boss, 9)
+	check(w.boss.shield == w.boss.cap and w.boss.gone, "исчезнувшую вслепую не достать")
+	w.free()
+	w = fresh()
+	var thief := foe(w, Vector2(700, 330), "magpie")
+	thief.haul = 9
+	var purse := w.gold
+	w.chapter = 0
+	w.enter_boss("alpha")
+	check(w.gold >= purse + 9.0, "сорока возвращает краденое, когда приходит босс")
+	w.free()
+	w = fresh()
+	var beast := w.spawn("bear", Vector2(900, 330))
+	beast.asleep = true
+	run(w, 0.2)
+	check(beast.asleep, "зверь спит, пока его не тронут")
+	w.ignite(beast)
+	run(w, 0.1)
+	check(not beast.asleep, "огонь будит зверя")
+	w.free()
 
 func _duel(kind: String, what: String) -> World:
 	var w := fresh()
@@ -1110,6 +1344,47 @@ func _dawn_tricks() -> void:
 	check(w.enemies.size() == 1 + Boss.KITS.kempir.pack[2].size(), "в третьей фазе она зовёт свою подмогу")
 	w.free()
 
+## Поднявшись, босс закаляет покров: способностями его не удержать, а его собственная ошибка по-прежнему рвёт покров.
+func _firm_rules() -> void:
+	for level: String in Data.DIFFICULTY:
+		var w := fresh()
+		w.hero.max_hp = 1e6
+		w.hero.hp = 1e6
+		w.set_difficulty(level)
+		w.enter_boss("iron")
+		var b := w.boss
+		b.max_hp = 1e6
+		b.hp = 1e6
+		b.crack(9)
+		var first := b.stagger
+		run(w, first + 0.05)
+		check(b.shield == b.cap and b.firm_t > 0.0 and (b.act != "") == (level != "easy"), "поднялся и %s: %s" % ["даёт отойти" if level == "easy" else "сразу бьёт", level])
+		w.crack(b, 9)
+		w.ignite(b)
+		check(b.shield == b.cap, "способности не берут закалённый покров")
+		b.crack(2)
+		check(b.shield == b.cap - 2, "ошибка босса рвёт и закалённый")
+		b.firm_t = 0.0
+		w.crack(b, 9)
+		check(b.shield == 0 and b.stagger < first, "потом покров снова можно сбить, но лежит босс меньше")
+		w.free()
+		# Самая злая цепочка: комбо каждую долю секунды.
+		w = fresh()
+		w.hero.max_hp = 1e6
+		w.hero.hp = 1e6
+		w.set_difficulty(level)
+		w.enter_boss("khan")
+		w.boss.max_hp = 1e6
+		w.boss.hp = 1e6
+		var down := 0
+		for i in 60 * 60:
+			w.crack(w.boss, 2)
+			w.daze(w.boss, 1.0)
+			w.step(DT)
+			down += 1 if w.boss.shield <= 0 else 0
+		check(down < 60 * 60 * (0.7 if level == "easy" else 0.52), "цепочкой босса не удержать: %s, лежал %d%%" % [level, down / 36])
+		w.free()
+
 func _boss_kit(kind: String) -> void:
 	var w := fresh()
 	w.hero.position = Vector2(100, 100)
@@ -1120,7 +1395,7 @@ func _boss_kit(kind: String) -> void:
 	b.rest = 99.0
 	b.summon_cd = 99.0
 	w.hit(b, 100.0)
-	check(is_equal_approx(b.max_hp - b.hp, 45.0), "покров хана гасит урон")
+	check(is_equal_approx(b.max_hp - b.hp, 100.0 * Boss.SHROUD), "покров хана гасит урон")
 	b.launch(Vector2(900, 0))
 	check(not b.thrown(), "под покровом хан не летит")
 	b.push_vel = Vector2.ZERO
@@ -1326,7 +1601,7 @@ func _horde_rules() -> void:
 		w.set_difficulty(level)
 		check(is_equal_approx(w.hp_scale(), 1.4 * d.foe_hp * d.start) and is_equal_approx(w.tune("speed"), d.speed) and is_equal_approx(w.bite(), d.foe_bite * d.start), "сложность %s меняет толпу" % level)
 		w.enter_boss("alpha")
-		check(is_equal_approx(w.boss.max_hp, 4800.0 * d.boss_hp) and is_equal_approx(w.bite(), d.boss_bite) and w.say == "SAY_alpha", "и босса")
+		check(is_equal_approx(w.boss.max_hp, Data.ENEMIES.alpha.hp * d.boss_hp) and is_equal_approx(w.bite(), d.boss_bite) and w.say == "SAY_alpha", "и босса")
 		w.free()
 	# Чем выше сложность, тем быстрее замах и тем меньше передышки у босса.
 	var slow := []
@@ -1382,6 +1657,9 @@ func _night(n: int, runs: int, camp: int) -> void:
 	var gold := 0.0
 	var levels := 0
 	var slow := 0
+	var duel := 0.0    # сколько секунд длились поединки
+	var down := 0.0    # и сколько из них босс лежал
+	var bled := 0.0    # какую долю здоровья герой в них потерял
 	for i in runs:
 		var w := fresh()
 		var kit := {}
@@ -1413,12 +1691,17 @@ func _night(n: int, runs: int, camp: int) -> void:
 		while not state.won and not w.hero.dead and sec < 900.0:
 			_play(w)
 			var t0 := Time.get_ticks_usec()
+			var had := w.hero.hp if w.boss else 0.0
 			w.step(DT)
+			bled += maxf(had - w.hero.hp, 0.0) / w.hero.max_hp
 			if Time.get_ticks_usec() - t0 > 16000:
 				slow += 1
 			w.step_fx(DT)
 			sec += DT
 			most = maxi(most, w.enemies.size())
+			if w.boss:
+				duel += DT
+				down += DT if w.boss.shield <= 0 else 0.0
 			if armed == 0.0 and "" not in w.hero.slots:
 				armed = sec
 			if sec >= mark:
@@ -1433,7 +1716,7 @@ func _night(n: int, runs: int, camp: int) -> void:
 		w.free()
 	if level != "nightmare":
 		check(met > 0, "до босса можно дойти")
-	print("бот %s, %s, глава %d, юрта %d: побед %d/%d, дошёл до босса %d, уровень %.1f, золота %.0f, долгих кадров %d" % [who, level, n + 1, camp, wins, runs, met, levels / float(runs), gold / runs, slow])
+	print("бот %s, %s, глава %d, юрта %d: побед %d/%d, дошёл до босса %d, уровень %.1f, золота %.0f, долгих кадров %d, поединок %.0f с, босс лежит %.0f%%, ранил на %.0f%%" % [who, level, n + 1, camp, wins, runs, met, levels / float(runs), gold / runs, slow, duel / maxi(met, 1), 100.0 * down / maxf(duel, 0.1), 100.0 * bled / maxi(met, 1)])
 
 ## Бот собирает пары, а при полной сумке меняет только обычные предметы.
 func _loot(w: World) -> void:
@@ -1472,6 +1755,7 @@ func _boss_bot(extra := "frost") -> void:
 		var cracks := 0
 		var left := 0.0
 		var hurt := 0.0
+		var down := 0.0
 		var runs := 12 if tough else 24
 		for n in runs:
 			var w := fresh()
@@ -1496,6 +1780,7 @@ func _boss_bot(extra := "frost") -> void:
 				w.step_fx(DT)
 				sec += DT
 				var open := w.boss != null and w.boss.shield <= 0
+				down += DT if open else 0.0
 				if open and not was_open:
 					cracks += 1
 				was_open = open
@@ -1507,7 +1792,7 @@ func _boss_bot(extra := "frost") -> void:
 				check(false, "бой заканчивается")
 			time += sec
 			w.free()
-		print("бот против %s: побед %d/%d, бой %.0f с, покров снят %.1f раза, при поражении осталось %.0f%%, урон герою %.0f%% здоровья" % [kind, wins, runs, time / runs, cracks / float(runs), 100.0 * left / maxi(runs - wins, 1), 100.0 * hurt / runs])
+		print("бот против %s: побед %d/%d, бой %.0f с, покров снят %.1f раза, лежал %.0f%% боя, при поражении осталось %.0f%%, урон герою %.0f%% здоровья" % [kind, wins, runs, time / runs, cracks / float(runs), 100.0 * down / maxf(time, 0.1), 100.0 * left / maxi(runs - wins, 1), 100.0 * hurt / runs])
 		# На высоких сложностях бот слабее живого игрока, там это только замер.
 		check(tough or wins > runs / 10 and hurt / runs > 0.3, "босс опасен, но победим: " + kind)
 
@@ -1758,6 +2043,11 @@ func _input_flow() -> void:
 	check(h.cds[0] > 0.0 and not m.moving, "правая кнопка бросает крюк в схеме WASD")
 	m.show_pause()
 	m.show_settings(m.show_pause)
+	m.show_about()
+	check("Permission is hereby granted" in m.licenses() and "FreeType" in m.licenses(), "на странице «Об игре» есть лицензии движка")
+	await _key(KEY_ESCAPE)
+	await _key(KEY_ESCAPE, false)
+	check(m.screen_name == "settings", "Esc возвращает со страницы «Об игре» в настройки")
 	m.show_keys()
 	m._wait_key(1)
 	await _key(KEY_W)
@@ -1800,6 +2090,9 @@ func _input_flow() -> void:
 	await _key(KEY_1, false)
 	await _key(KEY_1)
 	check(m.screen_name == "slots" and h.slots == had, "для новой способности открывается выбор слота")
+	m.pick_slot(0)
+	check(m.screen_name == "slots" and h.slots == had, "двойной щелчок не выбирает место за игрока")
+	m.guard_until = 0
 	await _key(KEY_2)
 	check(h.slots[1] == fresh_id and h.slots[0] == had[0] and w.running, "способность заменяет выбранный слот")
 	# Перестановка на паузе: два щелчка, раскладка стартовых способностей запоминается.
@@ -1841,6 +2134,24 @@ func _input_flow() -> void:
 	m.world.t = 321.0
 	m.world.hero_died.emit()
 	check(Save.best_times.get("normal") == 321 and Save.cleared == 1 and m.screen_name == "end", "бесконечная ночь пишет рекорд и не открывает главы")
+	m.start_forever()
+	m.world.t = 400.0
+	m.world.gold = 80.0
+	var purse := Save.gold
+	m.show_pause()
+	m.screen.find_child("TO_MENU", true, false).pressed.emit()
+	check(m.world == null and m.screen_name == "menu" and Save.gold == purse + 20 and Save.best_times.normal == 400, "выход через паузу сохраняет золото и рекорд")
+	m.start_run(0)
+	m.world.gold = 80.0
+	purse = Save.gold
+	m.world.chapter_cleared.emit()
+	purse = Save.gold - purse
+	m.give_up()
+	check(purse >= 20 + Data.WIN_GOLD[0] and m.banked == 0, "закрытое окно после победы второй раз не платит")
+	Save.feats.erase("FORGE")
+	m.start_practice()
+	m.world.forged.emit("eye")
+	check("FORGE" not in Save.feats, "тренировка подвигов не раздаёт")
 	# Сундук: пара соединяется, при полной сумке выбирается место, от предмета можно отказаться.
 	m.start_run(0)
 	w = m.world
@@ -1858,6 +2169,9 @@ func _input_flow() -> void:
 	m.show_find()
 	m.pick_item("bowl")
 	check(m.screen_name == "bag" and w.finds == 2, "полная сумка просит выбрать место")
+	m._put_item(0)
+	check(m.screen_name == "bag" and w.finds == 2, "двойной щелчок не выкидывает предмет")
+	m.guard_until = 0
 	await _key(KEY_2, false)
 	await _key(KEY_2)
 	check(w.bag[1] == "bowl" and w.finds == 1, "предмет заменяет выбранный")
@@ -2018,8 +2332,8 @@ func _cards_fit(m: Node) -> void:
 		await _fits(m, "супер-способность, " + lang)
 		for bag: Array in [[], ["string", "cloak", "fang", "staff"]]:
 			w.bag.assign(bag)
-			for at in range(0, Data.ITEMS.size(), 3):
-				m.offers.assign(Data.ITEMS.slice(at, at + 3))
+			for at in range(0, Data.ITEMS.size() + Data.TROPHIES.size(), 3):
+				m.offers.assign((Data.ITEMS + Data.TROPHIES).slice(at, at + 3))
 				m.show_find()
 				await _fits(m, "сундук %s, %s" % [m.offers, lang])
 		m.pending = "shard"
@@ -2138,30 +2452,42 @@ func _talent_rules() -> void:
 	check(full, "когда всё собрано, выбор всё равно из трёх карточек")
 	w.free()
 
-	# Высшие уровни только с предметом нужного уровня.
+	# До четвёртого уровня способность растёт свободно, супер-версию открывает её предмет любого уровня.
+	var offered := func(x: World) -> bool:
+		for i in 200:
+			if x._roll_talent([]).begins_with("hook"):
+				return true
+		return false
 	w = fresh()
+	w.hero.slots.assign(["hook", "", "", ""])
 	w.take_reward("hook_dmg")
 	w.take_reward("hook_dmg")
-	var blocked := true
-	for i in 200:
-		blocked = blocked and not w._roll_talent([]).begins_with("hook")
-	check(blocked and w.key_need("hook") == 1, "без предмета способность растёт только до третьего уровня")
-	w.take_item("string")
-	check(w.key_need("hook") == 0, "предмет открывает четвёртый уровень")
+	check(offered.call(w) and not w.lacks_key("hook"), "четвёртый уровень берётся без предмета")
 	w.take_reward("hook_many")
-	check(w.key_need("hook") == 2, "для супер-версии нужен предмет второго уровня")
+	check(w.skill_level("hook") == 4 and w.lacks_key("hook") and not offered.call(w), "без предмета супер-версии нет")
+	w.take_item("bone")
+	check(w.lacks_key("hook"), "чужой предмет супер-версию не открывает")
 	w.take_item("string")
-	check(w.key_need("hook") == 0, "предмет второго уровня открывает супер-версию")
+	check(w.bag == (["tengri"] as Array[String]) and not w.lacks_key("hook") and offered.call(w), "легендарный предмет открывает её за свою половину")
+	w.bag.assign(["string"])
+	w.ranks = {}
+	check(not w.lacks_key("hook") and offered.call(w), "хватает предмета первого уровня")
 	w.take_item("string")
-	check(w.key_need("hook") == 0 and w.bag == (["string"] as Array[String]) and w.rank("string") == 3, "одинаковые предметы складываются в уровень")
+	w.take_item("string")
+	check(w.bag == (["string"] as Array[String]) and w.rank("string") == 3, "одинаковые предметы складываются в уровень")
 	w.take_item("bone")
 	check(w.rank("string") == 3 and w.rank("bone") == 3, "легендарный предмет сохраняет уровень")
 	w.free()
 	w = fresh()
-	check(w.bonus_cap("power") == 1, "без предметов бонус берётся один раз")
-	w.bag.assign(["flint"])
-	w.ranks = {"flint": 3}
-	check(w.bonus_cap("power") == 4 and w.bonus_cap("twin") == 1, "предмет третьего уровня открывает бонусы до конца")
+	w.owned = {"power": 3}
+	var again := false
+	for i in 400:
+		again = again or w._roll_upgrade([]) == "power"
+	w.owned = {"power": 4}
+	var over := false
+	for i in 400:
+		over = over or w._roll_upgrade([]) == "power"
+	check(again and not over, "бонусы растут без предметов до своего предела")
 	w.free()
 
 	# Всё, что ускоряет перезарядку, вместе: кастовать без остановки нельзя.
@@ -3073,7 +3399,7 @@ func _item_rules() -> void:
 	var all := Data.ITEMS.duplicate()
 	all.sort()
 	check(pairs == all, "у каждого предмета ровно одна пара")
-	for id: String in Data.ITEMS + Data.RECIPES.keys():
+	for id: String in Data.ITEMS + Data.RECIPES.keys() + Data.TROPHIES:
 		if not Loc.TEXT.has(id) or not Loc.TEXT.has(id + "_d") or Icons.order.count(id) != 1:
 			check(false, "нет текста или значка: " + id)
 	check(Icons.TEX.get_width() == Icons.order.size() * Icons.SIZE, "значков столько же, сколько имён")

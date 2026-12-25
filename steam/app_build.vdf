@@ -1,7 +1,7 @@
 "AppBuild"
 {
 	"AppID" "YOUR_APP_ID"
-	"Desc" "Shadow Khan 0.5.0"
+	"Desc" "Shadow Khan 0.20.0"
 	"ContentRoot" "../build/"
 	"BuildOutput" "../build/steam_output/"
 	"Depots"

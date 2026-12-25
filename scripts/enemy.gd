@@ -59,6 +59,7 @@ const GREED := 5     # столько бляшек сорока уносит з�
 var kind := "raider"
 var elite := false   # вожак с сундуком
 var poor := false    # вожак без сундука
+var hollow := false  # пустая подмога затянувшегося поединка: ни опыта, ни золота, ни счёта
 var asleep := false  # зверь в логове спит, пока его не тронут
 var post := 0        # номер места, которое он охраняет
 var fled := false    # рассеялся перед боссом: без добычи и очков
@@ -171,9 +172,10 @@ func step(delta: float) -> void:
 		return
 	var hero := world.hero
 	if asleep:
-		if position.distance_to(hero.position) < 110.0:
-			wake()
-		return
+		# Огонь и холод тоже будят: спящего нельзя сжечь безнаказанно.
+		if position.distance_to(hero.position) >= 110.0 and hp >= max_hp and burn_t <= 0.0 and chill_t <= 0.0:
+			return
+		wake()
 	if hooked:
 		hook_t -= delta
 		var stop_at := radius + hero.radius + 10.0
@@ -201,8 +203,9 @@ func step(delta: float) -> void:
 		return
 	mire_t = maxf(mire_t - delta, 0.0)
 	rally_t = maxf(rally_t - delta, 0.0)
-	var slow := 0.45 if chill_t > 0.0 else 1.0
-	if mire_t > 0.0:
+	# Холод и песок почти не держат босса.
+	var slow := (0.8 if self is Boss else 0.45) if chill_t > 0.0 else 1.0
+	if mire_t > 0.0 and self is not Boss:
 		slow *= Snares.MIRE
 	if rally_t > 0.0:
 		slow *= RALLY
@@ -455,6 +458,10 @@ func _strike(hero: Hero, dist: float) -> void:
 
 func _windup() -> float:
 	return 1.0 - act_t / float(WINDUP[kind]) if act == "windup" else 0.0
+
+## В большой толпе рисунок обновляется 20 раз в секунду, в малой 30. Замах и вспышка от этого не страдают.
+func pace() -> float:
+	return 0.045 if world and world.enemies.size() > 40 else 0.028
 
 ## Опасная зона рисуется отдельным слоем поверх огня и вспышек.
 func _process(delta: float) -> void:

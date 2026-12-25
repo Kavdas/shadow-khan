@@ -9,7 +9,7 @@
 |---|---|
 | Title | `Shadow Khan` |
 | Project URL | `shadow-khan` |
-| Short description | `Survive the shadow horde, hook enemies through fire and chain ability combos. A pixel horde survival roguelite.` |
+| Short description | `Hook enemies through your own wall of fire. A horde survival roguelite set in a night of Kazakh legends.` |
 | Classification | Games |
 | Kind of project | HTML |
 | Release status | Prototype |
@@ -52,12 +52,12 @@
 
 > **Your hook drags an enemy through a wall of fire. He burns. You throw him into his friends. Now they all burn.**
 >
-> Shadow Khan is a horde survival roguelite where you actively cast your abilities and combine them. Hold out through the night, gather gold, level up and break the shroud of the boss waiting at the end.
+> Shadow Khan is a horde survival roguelite where you cast every ability yourself and combine them, in a night out of Kazakh legends: Albasty, the serpent Aidahar and seven-headed Zhalmauyz Kempir are waiting. Hold out through the night, gather gold, level up and break the shroud of the boss waiting at the end.
 >
 > - 9 chapters, each with its own land, horde and boss: from a giant wolf to a seven-headed witch
 > - 8 heroes, each with a unique weapon and abilities, unlocked with the gold you bring back
-> - 16 abilities that change each other: fire storms, burning arrow rain, ice explosions. Upgrade one to level 5 and it becomes a super ability
-> - 18 items from chests: find both halves of a pair and they merge into a legendary one
+> - 16 abilities that change each other: fire storms, burning arrow rain, ice explosions. Raise one to level 4, find its item, and it becomes a super ability
+> - 22 items from chests: find both halves of a pair and they merge into a legendary one
 > - 22 rewards of three rarities and 7 permanent upgrades in your yurt
 > - Every night is different: runes, shrines, a black trader, cursed barrows, captives and beast lairs
 > - Oaths: make the night harder for more gold
@@ -85,12 +85,12 @@
 
 > **Крюк тащит врага сквозь огненную стену. Он горит. Ты швыряешь его в толпу. Теперь горят все.**
 >
-> «Хан Теней» это выживание в орде, где способности применяешь ты сам и складываешь их в комбо. Продержись ночь, собирай золото, расти в уровне и сорви покров с босса.
+> «Хан Теней» это выживание в орде, где каждую способность применяешь ты сам и складываешь их в комбо. Вокруг ночь казахских легенд: Албасты, змей Айдахар и семиголовая Жалмауыз Кемпир. Продержись ночь, собирай золото, расти в уровне и сорви покров с босса.
 >
 > - 9 глав со своей землёй, ордой и боссом: от огромного волка до семиголовой Жалмауыз Кемпир
 > - 8 персонажей, у каждого своё оружие и свои способности, открываются за золото
-> - 16 способностей, которые меняют друг друга. На 5 уровне способность становится супер-версией
-> - 18 предметов из сундуков: две половины пары соединяются в легендарный предмет
+> - 16 способностей, которые меняют друг друга. Доведи способность до 4 уровня, найди её предмет, и она станет супер-версией
+> - 22 предмета из сундуков: две половины пары соединяются в легендарный предмет
 > - 22 награды трёх редкостей и 7 постоянных улучшений в юрте
 > - Каждая ночь другая: руны, святилища, чёрный торговец, проклятые курганы, пленные воины и логова зверей
 > - Клятвы: сделай ночь труднее и получи больше золота
@@ -103,6 +103,19 @@
 > **Об ИИ:** код, графика, музыка, звуки и тексты прототипа сделаны с помощью генеративного ИИ. Идеи, проверка в игре и решения мои.
 
 ## Записи в блоге
+
+**0.20 The bosses learned**
+
+> Bosses used to stand still while you chained stuns on them. Not anymore.
+>
+> - A boss shakes off repeated stuns, so save yours for the right moment
+> - Run in a straight line for too long and the boss strikes where you are going to be. Change direction
+> - Items follow two simple rules now. Any ability grows freely to level 4, and its own item opens the super version. Two halves of a pair make a legendary item
+> - Feats give more than gold: new looks for the heroes and four trophies for your chests
+> - Crowded fights take about half as much work in the browser
+> - A Feedback button after each run. It copies a line about your night, so you only have to add what you think
+>
+> Which boss caught you first?
 
 **0.19 The rider queen**
 
@@ -182,9 +195,27 @@
 
 ## Сообщение знакомым
 
-> Привет! Делаю игру, это ранний прототип: экшен на 5–10 минут, играется прямо в браузере. Сыграй, пожалуйста, и скажи честно: где стало скучно или непонятно? Хвалить не обязательно. Ссылка: …
+Для тех, кто играет в Доту:
+
+> Привет! Делаю игру: выживание в орде, как Vampire Survivors, только крюк, стену огня и остальные способности жмёшь сам. Играется в браузере на компьютере, забег 5–10 минут. Сыграй при мне или с демонстрацией экрана, я буду молчать. Хвалить не надо, интересно, где тебе станет скучно или непонятно. https://kavdas.itch.io/shadow-khan
+
+Если посмотреть вместе не выйдет:
+
+> Привет! Делаю игру, забег на 5–10 минут прямо в браузере, нужен компьютер. Сыграй, пожалуйста, а после забега нажми «Отзыв», скопируй строку и пришли её мне. И одной фразой: где захотелось закрыть? https://kavdas.itch.io/shadow-khan
 
 ## На что смотреть
+
+Нужно 10 человек, лучше не близкие друзья. Во время игры молчи и ничего не подсказывай, даже если человек застрял: это и есть находка. По каждому запиши без имени:
+
+| Что | Как понять |
+|---|---|
+| Сколько секунд до первого движения | дольше 20 секунд: управление непонятно |
+| Протащил ли врага крюком сквозь огонь | главная идея игры дошла или нет |
+| Где погиб и что сказал | строка из «Отзыва» и его слова как есть |
+| Нажал ли «Новый забег» сам | цель: хотя бы 4 из 10 |
+| О чём спросил | то, чего не объяснила игра |
+
+После игры задай один вопрос: «Кому из друзей ты бы это скинул и что бы написал?» Его слова пригодятся для рекламы.
 
 - Начал ли человек второй забег сам. Это важнее любых похвал.
 - На какой минуте бросают. Если на первой, непонятно управление; если в конце главы, слишком сложно.

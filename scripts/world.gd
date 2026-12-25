@@ -45,7 +45,7 @@ var dark_to := 0.0
 var shots: Array[Dictionary] = []
 var walls: Array[Dictionary] = []
 var hooks: Array[Dictionary] = []
-var particles: Array[Dictionary] = []
+var sparks := Sparks.new()
 var texts: Array[Dictionary] = []
 var bolts: Array[Dictionary] = []
 var rings: Array[Dictionary] = []
@@ -100,6 +100,8 @@ var learned := 0    # сколько улучшений способностей
 var casts := 0
 var ward_t := 0.0   # до готовности плаща
 var bell_t := 0.0
+var spared := false # оберег предков уже спас героя этой ночью
+var trophies := false # попадаются ли в сундуках трофеи за подвиги
 var later: Array[Dictionary] = []   # отложенные удары супер-способностей
 var news := ""
 var news_t := 0.0
@@ -348,6 +350,8 @@ func theme() -> String:
 ## Поединок: толпа рассеивается, вокруг встаёт стена теней.
 func enter_boss(kind: String) -> void:
 	for e in enemies:
+		if e.haul > 0:
+			_take({"what": "gold", "value": e.haul})   # сорока бросает краденое
 		e.fled = true
 		e.dead = true
 	_reap()
@@ -455,7 +459,7 @@ func darken() -> void:
 
 func crack(e: Enemy, n: int) -> void:
 	if e is Boss:
-		e.crack(n)
+		e.strain(n)
 
 func _step_pools(delta: float) -> void:
 	pool_tick -= delta
@@ -530,7 +534,7 @@ func _step_rolls(delta: float) -> void:
 				if o.back:
 					text(e.position + Vector2(0, -125), tr("RETURNED"), Color("ffe08a"), 27, 1.0)
 					hit(e, 90.0)
-					crack(e, 2)
+					e.crack(2)
 					over = true
 			elif not e.thrown():
 				e.launch(o.vel.normalized() * 600.0)
@@ -917,15 +921,16 @@ func _reap() -> void:
 		var e := enemies[i]
 		if e.dead:
 			if not e.fled:
-				kills += 1
-				deed.emit("kill", e.kind)
-				if e is Boss:
-					deed.emit("boss", e.kind)
-				if e.elite:
-					deed.emit("elite", "")
-				score += int(Data.ENEMIES[e.kind].score) * (5 if e.elite else 1)
+				if not e.hollow:
+					kills += 1
+					deed.emit("kill", e.kind)
+					if e is Boss:
+						deed.emit("boss", e.kind)
+					if e.elite:
+						deed.emit("elite", "")
+					score += int(Data.ENEMIES[e.kind].score) * (5 if e.elite else 1)
+					_loot(e)
 				hero.hp = minf(hero.max_hp, hero.hp + mods.leech)
-				_loot(e)
 				spirits.smell_blood(e.position)
 				if e.mark_t > 0.0:
 					_hunt(e)
@@ -962,6 +967,8 @@ func keep_in(p: Vector2, r: float) -> Vector2:
 
 ## Обычный шаг: камень обходят, а не упираются в него.
 func walk(was: Vector2, next: Vector2, r: float) -> Vector2:
+	if scenery.at(next, r).is_empty():
+		return keep_in(next, r)
 	return clamp_pos(scenery.slide(was, next, r), r)
 
 func burn_dps() -> float:
@@ -989,6 +996,10 @@ func hit(e: Enemy, amount: float) -> void:
 		amount *= 1.0 + mods.frost + (by_rank("shard", [0.15, 0.25, 0.35]) if gear("shard") else 0.0)
 	if e.stun_t > 0.0 and gear("lasso"):
 		amount *= 1.0 + by_rank("lasso", [0.15, 0.22, 0.3])
+	if gear("bead"):
+		amount *= by_rank("bead", [1.12, 1.18, 1.24])
+	if gear("paw") and (e.elite or e is Boss or e.kind in Data.LAIR):
+		amount *= by_rank("paw", [1.1, 1.15, 1.2])
 	var crit := crit_chance()
 	if crit > 0.0 and randf() < crit:
 		amount *= 2.0
@@ -1048,15 +1059,19 @@ func hurt_hero(amount: float) -> void:
 		if "samruk" in bag:
 			_toll(true)
 		return
-	amount *= mods.armor * bite() * (1.4 if places.curse == "frail" else 1.0)
+	amount *= mods.armor * bite() * (1.4 if places.curse == "frail" else 1.0) * (1.1 if gear("bead") else 1.0)
 	if gear("buckler") and hero.hp > hero.max_hp * 0.7:
 		amount *= by_rank("buckler", [0.85, 0.78, 0.7])
 	amount = spirits.absorb(amount)
 	if amount <= 0.0:
 		return
 	hero.damage(amount)
-	if hero.dead and mods.revive > 0:
-		_revive()
+	if hero.dead and gear("amulet") and not spared:
+		spared = true
+		_revive(by_rank("amulet", [0.3, 0.45, 0.6]))
+	elif hero.dead and mods.revive > 0:
+		mods.revive -= 1
+		_revive(0.5)
 	if gear("bell") and bell_t <= 0.0:
 		_toll("samruk" in bag)
 	shake(7.0)
@@ -1080,10 +1095,9 @@ func _kindle(e: Enemy) -> void:
 		ignite(e)
 
 ## Один раз за забег: половина здоровья и круг пустоты вокруг.
-func _revive() -> void:
-	mods.revive -= 1
+func _revive(share: float) -> void:
 	hero.dead = false
-	hero.hp = hero.max_hp * 0.5
+	hero.hp = hero.max_hp * share
 	text(hero.position + Vector2(0, -80), tr("REVIVED"), Color("ffb347"), 28, 1.8)
 	ring(hero.position, 260.0, Color("ffb347"))
 	Sfx.play("win")
@@ -1223,7 +1237,11 @@ func impact(a: Enemy, b: Enemy) -> void:
 	hit(a, dmg)
 	hit(b, dmg)
 	for e: Enemy in [a, b]:
-		if not (e is Boss and e.gag()):
+		if e is Boss and e.gag():
+			continue
+		if e is Boss and e.kind in ["stone", "khan"]:
+			e.crack(2 if e.firm_t <= 0.0 else 1)   # их слабость: брошенные в них воины
+		else:
 			crack(e, 2)
 	Sfx.play("hit")
 	burst((a.position + b.position) / 2.0, Color("fff1d0"), 8)
@@ -1325,17 +1343,9 @@ func rank(id: String) -> int:
 func by_rank(id: String, values: Array) -> float:
 	return values[clampi(rank(id), 1, Data.RANK_MAX) - 1]
 
-## Какой уровень своего предмета нужен способности для следующего шага. 0: ничего не мешает.
-func key_need(skill: String) -> int:
-	var need := int(Data.KEY_RANK.get(skill_level(skill) + 1, 0))
-	return need if rank(Data.KEYS[skill]) < need else 0
-
-## Сколько раз сейчас можно взять бонус: первый раз свободно, дальше только с лучшим предметом такого уровня.
-func bonus_cap(id: String) -> int:
-	var best := 0
-	for item in bag:
-		best = maxi(best, rank(item))
-	return mini(int(Data.UPGRADES[id][1]), 1 + best)
+## До супер-версии остался шаг, но своего предмета у героя нет.
+func lacks_key(skill: String) -> bool:
+	return skill_level(skill) == Data.SKILL_MAX - 1 and rank(Data.KEYS[skill]) == 0
 
 func crit_chance() -> float:
 	return mods.crit + (by_rank("fang", [0.08, 0.12, 0.16]) if gear("fang") else 0.0)
@@ -1385,6 +1395,10 @@ func roll_finds() -> Array[String]:
 		if not gear(id):
 			var wanted := hero.slots.any(func(a: String) -> bool: return a != "" and Data.KEYS[a] == id)
 			pool[id] = (2.0 if merges(id) else 1.0) * (2.5 if wanted else 1.0)
+	if trophies:
+		for id: String in Chronicle.trophies():
+			if id not in bag:
+				pool[id] = 1.0
 	for id in bag:
 		if rank(id) < Data.RANK_MAX:
 			pool[id] = 3.5
@@ -1769,8 +1783,10 @@ func _step_walls(delta: float) -> void:
 		var sting: bool = tal("wall_hurt") > 0 and w.tick <= 0.0
 		if sting:
 			w.tick = 0.4
+		# Сначала грубая рамка: у огненного кольца десятки стен, и почти все враги далеко от каждой.
+		var near := Rect2(w.a, Vector2.ZERO).expand(w.b).grow(12.0 + Scenery.BODY)
 		for e in enemies:
-			if not e.dead and dist_to_wall(w, e.position) < 12.0 + e.radius:
+			if near.has_point(e.position) and not e.dead and dist_to_wall(w, e.position) < 12.0 + e.radius:
 				if sting:
 					hit(e, 8.0 * tal("wall_hurt") * mods.dmg)
 				ignite(e)
@@ -1807,22 +1823,42 @@ func _step_hooks(delta: float) -> void:
 			h.back = true
 
 ## Сортировка по x: сравниваем только соседей, поэтому орда не тормозит.
+## Порядок, места и размеры лежат в плотных массивах: к самим врагам обращаемся, только когда они рядом.
 func _step_collisions() -> void:
-	var row := enemies.duplicate()
-	row.sort_custom(func(p: Enemy, q: Enemy) -> bool: return p.position.x < q.position.x)
-	for i in row.size():
-		var a: Enemy = row[i]
+	var n := enemies.size()
+	var keys := PackedInt64Array()
+	keys.resize(n)
+	var wide := 0.0
+	for i in n:
+		var e := enemies[i]
+		keys[i] = (int(e.position.x * 16.0) + 1000000) << 16 | i
+		wide = maxf(wide, e.radius)
+	keys.sort()
+	var row: Array[Enemy] = []
+	row.resize(n)
+	var at := PackedVector2Array()
+	at.resize(n)
+	var wides := PackedFloat32Array()
+	wides.resize(n)
+	for i in n:
+		var e := enemies[keys[i] & 0xffff]
+		row[i] = e
+		at[i] = e.position
+		wides[i] = e.radius
+	for i in n:
+		var a := row[i]
 		if a.dead:
 			continue
-		for j in range(i + 1, row.size()):
-			var b: Enemy = row[j]
-			if b.position.x - a.position.x > 80.0:
+		var far := wides[i] + wide + 8.0
+		for j in range(i + 1, n):
+			if at[j].x - at[i].x > far:
 				break
-			if a.dead or b.dead:
+			var gap := wides[i] + wides[j]
+			if at[i].distance_squared_to(at[j]) >= gap * gap:
 				continue
-			var gap := a.radius + b.radius
+			var b := row[j]
 			var d := a.position.distance_to(b.position)
-			if d >= gap:
+			if a.dead or b.dead or d >= gap:
 				continue
 			if (a.thrown() or b.thrown()) and not a.impacted.has(b) and not b.impacted.has(a):
 				if a.thrown():
@@ -1830,10 +1866,11 @@ func _step_collisions() -> void:
 				else:
 					impact(b, a)
 			elif not a.thrown() and not b.thrown():
-				var n := b.position.direction_to(a.position) if d > 0.01 else Vector2.RIGHT
-				var fix := n * (gap - d) * 0.25
+				var fix := (b.position.direction_to(a.position) if d > 0.01 else Vector2.RIGHT) * (gap - d) * 0.25
 				a.position = clamp_pos(a.position + fix, a.radius)
 				b.position = clamp_pos(b.position - fix, b.radius)
+				at[i] = a.position
+				at[j] = b.position
 
 func add_shot(pos: Vector2, vel: Vector2, dmg: float, friendly: bool, fire := false) -> void:
 	shots.append({"pos": pos, "vel": vel, "dmg": dmg, "ours": friendly, "fire": fire, "ice": false, "kind": "arrow", "from": pos, "pierce": mods.pierce if friendly else 0, "seen": [], "t": 0.62 if friendly else 2.5, "cause": "weapon", "by": actor})
@@ -1966,11 +2003,16 @@ func _step_shots(delta: float) -> void:
 					s.ice = true
 			elif randf() < 0.7:
 				particle(s.pos, Vector2(0, -30), Color("ff9a3d"), 0.3)
+			var at: Vector2 = s.pos
 			for e: Enemy in ([] if s.kind == "pot" else enemies):
+				if gone:
+					break
+				if e.position.distance_to(at) >= e.radius + 7.0:
+					continue
 				# Шальная стрела не будит зверя: нужен прицельный выстрел.
 				if e.asleep and hero.target != e and not hero.firing:
 					continue
-				if not gone and not e.dead and e not in s.seen and e.position.distance_to(s.pos) < e.radius + 7.0:
+				if not e.dead and e not in s.seen:
 					if e.blocks(s.vel):
 						hit(e, s.dmg * 0.1)
 						burst(s.pos, Color("f2c14e"), 4)
@@ -2037,7 +2079,7 @@ func _roll_talent(skip: Array[String]) -> String:
 	var total := 0.0
 	for id: String in Data.TALENTS:
 		var skill: String = Data.TALENTS[id][0]
-		if id in skip or skill not in hero.slots or is_super(skill) or tal(id) >= int(Data.TALENTS[id][1]) or key_need(skill) > 0:
+		if id in skip or skill not in hero.slots or is_super(skill) or tal(id) >= int(Data.TALENTS[id][1]) or lacks_key(skill):
 			continue
 		pool[id] = float(skill_level(skill))
 		total += pool[id]
@@ -2053,7 +2095,7 @@ func _roll_upgrade(skip: Array[String]) -> String:
 	var total := 0.0
 	for id: String in Data.UPGRADES:
 		var u: Array = Data.UPGRADES[id]
-		if id in skip or int(owned.get(id, 0)) >= bonus_cap(id) or not _useful(id):
+		if id in skip or int(owned.get(id, 0)) >= int(u[1]) or not _useful(id):
 			continue
 		pool[id] = Data.RARITY_WEIGHT[u[0]]
 		total += pool[id]
@@ -2135,7 +2177,7 @@ func take_reward(id: String, slot := -1) -> void:
 			burst(hero.position, Data.ABILITIES[skill].color, 40)
 			Sfx.play("win", 1.2)
 			mastered.emit(skill)
-		elif key_need(skill) > 0:
+		elif lacks_key(skill):
 			tell("key", [tr(skill), tr(Data.KEYS[skill])])
 		return
 	if id in Data.FILLERS:
@@ -2184,8 +2226,7 @@ func shake(amount: float) -> void:
 		shake_amt = maxf(shake_amt, amount)
 
 func particle(pos: Vector2, vel: Vector2, c: Color, life: float, size := 4.0) -> void:
-	if particles.size() < 500:
-		particles.append({"pos": pos, "vel": vel, "c": c, "t": life, "life": life, "size": size})
+	sparks.add(pos, vel, c, life, size)
 
 func burst(pos: Vector2, c: Color, n: int) -> void:
 	for i in n:
@@ -2208,26 +2249,24 @@ func step_fx(delta: float) -> void:
 	stop_cd = maxf(stop_cd - delta, 0.0)
 	_follow(delta)
 	position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake_amt - cam
-	for p in particles:
-		p.t -= delta
-		p.pos += p.vel * delta
-		p.vel *= 0.93
+	sparks.step(delta)
 	for o in texts:
-		o.t -= delta
 		o.pos.y -= (12.0 if o.has("id") else 38.0) * delta
-	for b in bolts:
-		b.t -= delta
-	for r in rings + slashes:
-		r.t -= delta
-	var alive := func(d: Dictionary) -> bool: return d.t > 0.0
-	particles = particles.filter(alive)
-	texts = texts.filter(alive)
-	bolts = bolts.filter(alive)
-	rings = rings.filter(alive)
-	slashes = slashes.filter(alive)
-	for b in beams:
-		b.t -= delta
-	beams = beams.filter(alive)
+	for list: Array in [texts, bolts, rings, slashes, beams]:
+		age(list, delta)
+
+## Всё короткоживущее стареет здесь. Живые сдвигаются на место погасших в том же списке, без новых массивов.
+static func age(list: Array, delta: float) -> void:
+	var kept := 0
+	for i in list.size():
+		var o: Dictionary = list[i]
+		o.t -= delta
+		if o.t > 0.0:
+			if kept < i:
+				list[kept] = o
+			kept += 1
+	if kept < list.size():
+		list.resize(kept)
 
 ## Левый верхний угол камеры. На поединке она смотрит между героем и боссом и не показывает лишнего за кругом.
 func _cam_goal() -> Vector2:
@@ -2250,7 +2289,8 @@ func _follow(delta: float) -> void:
 	cam = ((goal + slip) / 2.0).round() * 2.0
 
 func seen_by_cam(p: Vector2, margin := 60.0) -> bool:
-	return Rect2(cam, VIEW).grow(margin).has_point(p)
+	var at := p - cam
+	return at.x >= -margin and at.y >= -margin and at.x < VIEW.x + margin and at.y < VIEW.y + margin
 
 func _draw_drops() -> void:
 	for d in drops:
@@ -2369,7 +2409,10 @@ func _draw_glow() -> void:
 		for i in 4:
 			_light(w.a.lerp(w.b, i / 3.0), 105.0, Color(1, 0.42, 0.12, 0.26 * minf(1.0, 4.0 / walls.size()) * clampf(w.t, 0.0, 1.0)))
 	# В горящей толпе огни складываются, поэтому каждый светит слабее.
-	var burning := enemies.filter(func(e: Enemy) -> bool: return e.burn_t > 0.0 and e.visible).size()
+	var burning := 0
+	for e in enemies:
+		if e.burn_t > 0.0 and e.visible:
+			burning += 1
 	var heat := 0.4 * minf(1.0, 5.0 / maxf(burning, 1.0))
 	for e in enemies:
 		if e.elite:
@@ -2493,7 +2536,4 @@ func _draw_fx() -> void:
 	for r in rings:
 		var k: float = 1.0 - r.t / 0.4
 		fx.draw_arc(r.pos, r.r * sqrt(k), 0, TAU, 48, Color(r.c, (1.0 - k) * (0.35 + 0.65 * Save.flash)), 5.0)
-	for p in particles:
-		var k: float = p.t / p.life
-		var r := maxf(roundf(p.size * k), 1.0) * 2.0
-		fx.draw_rect(Rect2((p.pos / 2.0).round() * 2.0 - Vector2(r, r) / 2.0, Vector2(r, r)), Color(p.c, minf(k * 2.0, 1.0)))
+	sparks.draw(fx, Rect2(cam, VIEW).grow(16.0))

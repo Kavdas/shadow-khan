@@ -10,14 +10,14 @@ const SKINS := {
 }
 ## Облики за мастерство: второй и третий.
 const LOOKS := {
-	"mergen": [preload("res://art/hero_mergen_2.png"), preload("res://art/hero_mergen_3.png")],
-	"aisulu": [preload("res://art/hero_aisulu_2.png"), preload("res://art/hero_aisulu_3.png")],
-	"baksy": [preload("res://art/hero_baksy_2.png"), preload("res://art/hero_baksy_3.png")],
-	"batyr": [preload("res://art/hero_batyr_2.png"), preload("res://art/hero_batyr_3.png")],
-	"otshy": [preload("res://art/hero_otshy_2.png"), preload("res://art/hero_otshy_3.png")],
-	"barys": [preload("res://art/hero_barys_2.png"), preload("res://art/hero_barys_3.png")],
-	"kobyz": [preload("res://art/hero_kobyz_2.png"), preload("res://art/hero_kobyz_3.png")],
-	"tomiris": [preload("res://art/hero_tomiris_2.png"), preload("res://art/hero_tomiris_3.png")],
+	"mergen": [preload("res://art/hero_mergen_2.png"), preload("res://art/hero_mergen_3.png"), preload("res://art/hero_mergen_4.png")],
+	"aisulu": [preload("res://art/hero_aisulu_2.png"), preload("res://art/hero_aisulu_3.png"), preload("res://art/hero_aisulu_4.png")],
+	"baksy": [preload("res://art/hero_baksy_2.png"), preload("res://art/hero_baksy_3.png"), preload("res://art/hero_baksy_4.png")],
+	"batyr": [preload("res://art/hero_batyr_2.png"), preload("res://art/hero_batyr_3.png"), preload("res://art/hero_batyr_4.png")],
+	"otshy": [preload("res://art/hero_otshy_2.png"), preload("res://art/hero_otshy_3.png"), preload("res://art/hero_otshy_4.png")],
+	"barys": [preload("res://art/hero_barys_2.png"), preload("res://art/hero_barys_3.png"), preload("res://art/hero_barys_4.png")],
+	"kobyz": [preload("res://art/hero_kobyz_2.png"), preload("res://art/hero_kobyz_3.png"), preload("res://art/hero_kobyz_4.png")],
+	"tomiris": [preload("res://art/hero_tomiris_2.png"), preload("res://art/hero_tomiris_3.png"), preload("res://art/hero_tomiris_4.png")],
 }
 const WEAPON := {
 	"bow": preload("res://art/w_bow.png"), "knives": preload("res://art/w_knife.png"), "staff": preload("res://art/w_staff.png"),

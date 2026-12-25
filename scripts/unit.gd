@@ -29,6 +29,7 @@ var seen_tex: Texture2D = null
 var seen_cols := 1
 var seen_i := 0
 const OUTLINE := Color("0e0a16")
+var stale := 0.0   # сколько секунд рисунку
 
 func damage(amount: float) -> void:
 	if dead or amount <= 0.0:
@@ -71,7 +72,14 @@ func _process(_d: float) -> void:
 	walk_t = 0.12 if moved > 0.2 else maxf(walk_t - _d, 0.0)
 	last_pos = position
 	veil = move_toward(veil, 0.3 if hides_hero() else 1.0, _d * 6.0)
-	queue_redraw()
+	stale += _d
+	if visible and stale >= pace():
+		stale = 0.0
+		queue_redraw()
+
+## Как часто обновлять рисунок. Двигается узел каждый кадр, а кадры ходьбы у толпы меняются намного реже.
+func pace() -> float:
+	return 0.0
 
 func hides_hero() -> bool:
 	return false
@@ -93,11 +101,10 @@ func sprite(tex: Texture2D, frames: int, i: int, at := Vector2.ZERO, alpha := 1.
 	seen_tex = tex
 	seen_cols = frames
 	seen_i = i
-	var s := Vector2(tex.get_width() / float(frames), tex.get_height() / 2.0)
-	var r := Rect2(Vector2(-s.x, roundf(radius * 0.45) * 2.0 - s.y * 2.0 + 2.0), s * 2.0)
-	draw_set_transform((at / 2.0).round() * 2.0, 0.0, Vector2(side_sign(), 1))
+	var s := tex.get_size() / Vector2(frames, 2.0)
+	# Отрицательная ширина отражает рисунок на месте.
+	var r := Rect2((at / 2.0).round() * 2.0 + Vector2(-s.x, roundf(radius * 0.45) * 2.0 - s.y * 2.0 + 2.0), Vector2(s.x * 2.0 * side_sign(), s.y * 2.0))
 	draw_texture_rect_region(tex, r, Rect2(Vector2(i * s.x, s.y if flash > 0.0 and Save.flash > 0.3 else 0.0), s), Color(tint(), alpha * veil))
-	draw_set_transform(Vector2.ZERO)
 
 ## Предмет в руке: grip - точка хвата в пикселях рисунка, остриё смотрит по углу.
 func item(tex: Texture2D, at: Vector2, angle: float, grip: Vector2) -> void:
@@ -105,10 +112,39 @@ func item(tex: Texture2D, at: Vector2, angle: float, grip: Vector2) -> void:
 	draw_texture(tex, -grip, tint())
 	draw_set_transform(Vector2.ZERO)
 
+## Тень рисует готовая картинка круга: многоугольник на каждого врага дорог для видеокарты.
 func draw_shadow() -> void:
-	draw_set_transform(Vector2(0, radius * 0.85), 0.0, Vector2(1.0, 0.4))
-	draw_circle(Vector2.ZERO, radius * 1.15, Color(0, 0, 0, 0.4))
-	draw_set_transform(Vector2.ZERO)
+	var half := Vector2(radius * 1.15, radius * 0.46)
+	draw_texture_rect(disc(), Rect2(Vector2(0, radius * 0.85) - half, half * 2.0), false, Color(0, 0, 0, 0.4))
+
+## Лёд у ног: пять клиньев. Одна картинка на каждый размер врага вместо пяти многоугольников в кадре.
+static var _ice := {}
+static func icicles(r: float) -> Texture2D:
+	var key := roundi(r)
+	if not _ice.has(key):
+		var step := r * 0.225   # между клиньями, в пикселях рисунка
+		var size := Vector2i(ceili(step * 4.0) + 6, ceili(r * 0.525))
+		var img := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+		for i in 5:
+			var mid := size.x / 2.0 + (i - 2) * step
+			var high := r * (0.35 if i % 2 else 0.525)
+			for y in size.y:
+				var k := 1.0 - (y + 0.5) / high   # от 1 у земли до 0 на острие
+				for x in size.x:
+					if k > 0.0 and x + 0.5 > mid + 0.5 - 2.5 * k and x + 0.5 < mid + 0.5 + 2.0 * k:
+						img.set_pixel(x, size.y - 1 - y, Color.WHITE)
+		_ice[key] = ImageTexture.create_from_image(img)
+	return _ice[key]
+
+static var _disc: ImageTexture
+static func disc() -> Texture2D:
+	if _disc == null:
+		var img := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				img.set_pixel(x, y, Color(1, 1, 1, 1.0 if Vector2(x - 31.5, y - 31.5).length() < 32.0 else 0.0))
+		_disc = ImageTexture.create_from_image(img)
+	return _disc
 
 func draw_status() -> void:
 	if burn_t > 0.0:
@@ -117,10 +153,9 @@ func draw_status() -> void:
 			var f := (int(clock * 12.0) + i * 2) % 6
 			draw_texture_rect_region(FIRE, Rect2(Vector2((i - (n - 1) / 2.0) * radius * 0.9 - 10.0, radius * 0.9 - 26.0 - (i % 2) * 8.0).round(), Vector2(20, 30)), Rect2(f * 10, 0, 10, 15), Color(1, 1, 1, 0.9))
 	if chill_t > 0.0:
-		for i in 5:
-			var p := Vector2((i - 2) * radius * 0.45, radius * 0.85)
-			var h := radius * (0.7 if i % 2 else 1.05)
-			draw_colored_polygon(PackedVector2Array([p + Vector2(-4, 0), p + Vector2(1, -h), p + Vector2(5, 0)]), Color(0.7, 0.92, 1.0, 0.75))
+		var ice := icicles(radius)
+		var s := ice.get_size() * 2.0
+		draw_texture_rect(ice, Rect2((Vector2(-s.x / 2.0, radius * 0.85 - s.y) / 2.0).round() * 2.0, s), false, Color(0.7, 0.92, 1.0, 0.75))
 	if mark_t > 0.0:
 		var m := Color(1, 0.3, 0.3, 0.9)
 		draw_arc(Vector2.ZERO, radius + 10, clock * 2.0, clock * 2.0 + TAU * 0.8, 28, m, 3.0)

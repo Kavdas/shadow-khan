@@ -43,8 +43,8 @@ func pour(tex: Texture2D, cols: int, i: int, foot: Vector2, side: float, n: int,
 func step(delta: float) -> void:
 	if list.is_empty():
 		return
+	World.age(list, delta)
 	for o in list:
-		o.t -= delta
 		o.p += o.v * delta
 		o.z += o.up * delta
 		o.up -= 760.0 * delta
@@ -52,7 +52,6 @@ func step(delta: float) -> void:
 			o.z = 0.0
 			o.up *= -0.35
 			o.v *= 0.5
-	list = list.filter(func(o: Dictionary) -> bool: return o.t > 0.0)
 
 func draw(ci: CanvasItem) -> void:
 	for o in list:
